@@ -5,8 +5,10 @@
 #include "../headers/Zobrist.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <initializer_list>
+#include <optional>
 #include <sstream>
 
 using namespace std;
@@ -68,6 +70,39 @@ Squares parse_square(const string_view text) {
   if(text.size() != 2 || text[0] < 'a' || text[0] > 'h' || text[1] < '1' || text[1] > '8')
     return no_square;
   return to_square((BoardGeometry::ranks - (text[1] - '0')) * BoardGeometry::ranks + (text[0] - 'a'));
+}
+
+// Field 7 in either form:
+// - "V" / "v" / "Vv" / "-": the sides playing variant rules;
+// - the promotion pieces, uppercase for White and lowercase for Black (e.g. "QRBNMCAqrbn"):
+//   a side listing Q, R, B, N plays classic rules, one listing also M, C, A plays variant
+//   rules; a side listed with no letters is classic. Other sets are not part of the game.
+optional<array<bool, 2>> parse_variant_field(const string_view field) {
+  if(field.find_first_not_of("Vv-") == string_view::npos)
+    return array<bool, 2>{ field.find('V') != string_view::npos, field.find('v') != string_view::npos };
+
+  constexpr string_view classic{ "QRBN" };
+  constexpr string_view variant{ "QRBNACM" };
+  array<string, 2> listed{ };
+  for(const char ch : field) {
+    const char upper = static_cast<char>(ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch);
+    string& side = listed[ch == upper ? white : black];
+    if(variant.find(upper) == string_view::npos || side.find(upper) != string::npos)
+      return nullopt;
+    side += upper;
+  }
+
+  array<bool, 2> rights{ };
+  for(const Colors color : { white, black }) {
+    const string& side = listed[color];
+    if(side.empty() || (side.size() == classic.size() && side.find_first_not_of(classic) == string::npos))
+      rights[color] = false;
+    else if(side.size() == variant.size())
+      rights[color] = true;
+    else
+      return nullopt;
+  }
+  return rights;
 }
 
 } // namespace
@@ -417,6 +452,9 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 
   // parse into a temporary so a malformed FEN leaves the board untouched
   BoardState parsed{ };
+  // D / d: a pawn that may still double-step (the form agreed with H. G. Muller); it reads
+  // like a square of field 8 and marks its side as variant when field 7 is absent
+  array<bool, 2> has_double_step_letter{ };
 
   int rank{ }, file{ };
   for(const char ch : placement) {
@@ -429,10 +467,17 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
       if(file > BoardGeometry::files)
         return unexpected("invalid fen: piece placement");
     } else {
-      const auto piece = Fen::piece_chars.find(ch);
+      const bool double_step = ch == 'D' || ch == 'd';
+      const char piece_char = double_step ? (ch == 'D' ? 'P' : 'p') : ch;
+      const auto piece = Fen::piece_chars.find(piece_char);
       if(piece == string_view::npos || file >= BoardGeometry::files)
         return unexpected("invalid fen: piece placement");
-      set_bit(parsed.bitboards[piece], to_square(rank * BoardGeometry::ranks + file));
+      const Squares square = to_square(rank * BoardGeometry::ranks + file);
+      set_bit(parsed.bitboards[piece], square);
+      if(double_step) {
+        set_bit(parsed.pawn_unmoved, square);
+        has_double_step_letter[ch == 'D' ? white : black] = true;
+      }
       ++file;
     }
   }
@@ -490,17 +535,15 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
   parsed.standard_rules = !parsed.has_compound_pieces();
 
   if(!variant_field.empty()) {
-    for(const char ch : variant_field) {
-      if(ch == 'V')
-        parsed.side_variant[white] = true;
-      else if(ch == 'v')
-        parsed.side_variant[black] = true;
-      else if(ch != '-')
-        return unexpected("invalid fen: variant rules");
-    }
+    const auto rights = parse_variant_field(variant_field);
+    if(!rights)
+      return unexpected("invalid fen: variant rules");
+    parsed.side_variant = *rights;
   } else {
     // no per-side field: classic by default, variant for a side holding a compound piece
-    parsed.side_variant = { parsed.has_compound_pieces(white), parsed.has_compound_pieces(black) };
+    // or a D / d pawn
+    parsed.side_variant = { parsed.has_compound_pieces(white) || has_double_step_letter[white],
+                            parsed.has_compound_pieces(black) || has_double_step_letter[black] };
   }
 
   // field 8 lists only the variant sides' pawns; without it no variant pawn may double-step
