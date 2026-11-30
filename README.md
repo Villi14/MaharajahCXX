@@ -36,6 +36,12 @@ pawn once from its start square, and never castles. FEN takes two optional extra
   the only source of a variant pawn's double step: with `-` or without the field none may
   double-step. A classic side's pawns are never listed and double-step from rank 2 / 7.
 
+For now both FEN forms work. To share one FEN with H. G. Muller's programs, the engine also
+reads a second form, proposed by him (it still writes the one above): `D` / `d` in the
+placement for a pawn that may still double-step (like a field 8 square; without field 7 it
+makes its side variant), and field 7 as the promotion pieces, e.g. `QRBNMCAqrbn` (a side
+listing `QRBN` is classic, one listing `QRBNMCA` is variant).
+
 Search: iterative deepening PVS with aspiration windows, a lockless transposition table
 shared by Lazy SMP threads, null-move pruning (only with at least two pieces besides king
 and pawns, against zugzwang), reverse futility pruning, internal iterative reduction, check

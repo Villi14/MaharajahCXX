@@ -92,6 +92,62 @@ TEST_F(variant_test_fixture, fen_field_eight_tracks_unmoved_pawns) {
   EXPECT_FALSE(get_bit(board.state.pawn_unmoved, c4));
 }
 
+// D / d (agreed with H. G. Muller): a pawn that may still double-step, read like a square of
+// field 8; without field 7 it also makes its side variant
+TEST_F(variant_test_fixture, fen_double_step_letter_marks_unmoved_pawns) {
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/2D1P3/8/4K3 w - - 0 1 V"));
+  EXPECT_TRUE(has_move(board, "c3c5"));
+  EXPECT_FALSE(has_move(board, "e3e5"));
+  EXPECT_TRUE(get_bit(board.state.bitboards[P], c3));
+  EXPECT_TRUE(get_bit(board.state.bitboards[P], e3));
+  EXPECT_EQ(board.to_fen(1), "4k3/8/8/8/8/2P1P3/8/4K3 w - - 0 1 V c3");
+
+  // the Wall start written with D and no extra fields: White variant, Black orthodox
+  ASSERT_TRUE(board.parse_fen("rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1"));
+  EXPECT_TRUE(board.state.side_variant[white]);
+  EXPECT_FALSE(board.state.side_variant[black]);
+  EXPECT_EQ(board.state.pawn_unmoved, board.state.bitboards[P]);
+  EXPECT_TRUE(has_move(board, "a4a6"));
+  EXPECT_EQ(board.to_fen(1), "rnbqkbnr/pppppppp/8/8/PPPPPPPP/PPPPPPPP/PPPPPPPP/PNNPKNNP w kq - 0 1 V "
+                             "a4b4c4d4e4f4g4h4a3b3c3d3e3f3g3h3a2b2c2d2e2f2g2h2a1d1h1");
+
+  // the same position in the old form reads the same
+  const BoardState from_letters = board.state;
+  ASSERT_TRUE(board.parse_fen("rnbqkbnr/pppppppp/8/8/PPPPPPPP/PPPPPPPP/PPPPPPPP/PNNPKNNP w kq - 0 1 V "
+                              "a4b4c4d4e4f4g4h4a3b3c3d3e3f3g3h3a2b2c2d2e2f2g2h2a1d1h1"));
+  EXPECT_EQ(board.state.pawn_unmoved, from_letters.pawn_unmoved);
+  EXPECT_EQ(board.state.side_variant, from_letters.side_variant);
+  EXPECT_EQ(board.state.hash_key, from_letters.hash_key);
+
+  // d for Black; a D on a side that field 7 makes classic is a plain pawn
+  ASSERT_TRUE(board.parse_fen("4k3/8/2d5/8/8/8/3D4/4K3 b - - 0 1 v"));
+  EXPECT_TRUE(has_move(board, "c6c4"));
+  EXPECT_FALSE(get_bit(board.state.pawn_unmoved, d2));
+}
+
+// field 7 as the list of promotion pieces (proposed by H. G. Muller) reads like V / v
+TEST_F(variant_test_fixture, fen_field_seven_reads_the_promotion_list) {
+  struct Case { const char* field; bool white_variant; bool black_variant; };
+  for(const Case c : { Case{ "QRBNMCAqrbn", true, false }, Case{ "QRBNqrbnmca", false, true },
+                       Case{ "MCAQRBNmcaqrbn", true, true }, Case{ "QRBNqrbn", false, false },
+                       Case{ "NBRQ", false, false }, Case{ "qrbnmca", false, true } }) {
+    ASSERT_TRUE(board.parse_fen(string("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1 ") + c.field)) << c.field;
+    EXPECT_EQ(board.state.side_variant[white], c.white_variant) << c.field;
+    EXPECT_EQ(board.state.side_variant[black], c.black_variant) << c.field;
+  }
+
+  // a variant side promotes to the compound pieces, a classic one does not
+  ASSERT_TRUE(board.parse_fen("4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 1 QRBNMCAqrbn"));
+  EXPECT_TRUE(has_move(board, "b7b8m"));
+  ASSERT_TRUE(board.parse_fen("4k3/1P6/8/8/8/8/6p1/4K3 b - - 0 1 QRBNMCAqrbn"));
+  EXPECT_TRUE(has_move(board, "g2g1q"));
+  EXPECT_FALSE(has_move(board, "g2g1m"));
+
+  // sets that are not part of the game, repeats and mixed forms are rejected
+  for(const char* field : { "QRBNM", "QRB", "QQRBN", "VQRBN", "QRBN-", "QRBNK" })
+    EXPECT_FALSE(board.parse_fen(string("4k3/8/8/8/8/8/8/4K3 w - - 0 1 ") + field)) << field;
+}
+
 TEST_F(variant_test_fixture, fen_round_trips_all_fields) {
   for(const string fen : { "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 -",
                            "4k3/2m5/8/8/8/2P1P3/8/1A2K3 w - - 7 31 Vv c3",
