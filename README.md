@@ -20,6 +20,8 @@ Binaries for Linux, Windows and macOS are on the
 engine plays at about 3075 on the CCRL Blitz scale (version 1.4.0, one thread, the SSE2 `x64`
 build; `x64-avx2` is about 18 % faster and somewhat stronger); the levels
 and how they were measured are in [STRENGTH.md](STRENGTH.md).
+On the official CCRL Blitz list version 1.3.2 is rated **3033** ± 24 after 478 games, one core:
+[Maharajah 1.3.2 on CCRL](https://computerchess.org.uk/404/cgi/engine_details.cgi?print=Details&each_game=1&eng=Maharajah%201.3.2%2064-bit#Maharajah_1_3_2_64-bit).
 
 The compound pieces:
 
