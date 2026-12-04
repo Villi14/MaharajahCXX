@@ -5,6 +5,7 @@
 #include <deque>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace maharajah {
 
@@ -35,7 +36,10 @@ struct Game {
   // ends by itself still holds the move back until "stop" or "quit" arrives.
   void search_position(int depth, bool wait_for_stop = false);
   void parse_position(std::string_view command);
+  // UCI; an "xboard" command switches to xboard_loop
   void uci_loop();
+  // xboard / CECP protocol version 2, entered by the "xboard" command
+  void xboard_loop();
 
   static void print_uci_info();
 
@@ -44,6 +48,47 @@ struct Game {
 #endif
 
   private:
+  enum class Protocol { uci, xboard };
+
+  // the xboard game: the position is start_fen plus moves (undo replays it)
+  struct XboardState {
+    std::string start_fen{ Fen::start_position };
+    std::vector<std::string> moves{ };
+    bool force{ };
+    bool analyzing{ };
+    bool post{ true };
+    Colors engine_side{ black };
+    // "level MPS BASE INC" (40 moves in 5 minutes until one arrives), "st", "sd", "time"
+    int moves_per_session{ 40 };
+    int base_ms{ 300'000 };
+    int increment_ms{ };
+    int movetime_ms{ };
+    int depth{ -1 };
+    // the engine's clock from the last "time", -1 before one arrives
+    int clock_ms{ -1 };
+  };
+
+  // Sets an option by its UCI name (also xboard's "option NAME=VALUE"); false when the
+  // name is unknown.
+  bool set_option(std::string_view name, std::string_view value);
+  // Resets the time control and sets the limits of the next search: the clock (-1 =
+  // none), the increment, the moves until the next time control, a fixed time per move
+  // (-1 = none) and the depth asked for (-1 = none).
+  void set_time_limits(int clock_time, int increment, int moves_to_go, int movetime, int depth);
+
+  // one xboard command; false on "quit"
+  bool xboard_command(std::string_view command);
+  void print_xboard_features() const;
+  // loads start_fen and plays the moves again
+  void xboard_replay();
+  void xboard_user_move(std::string_view move);
+  // searches and plays the engine's move, or reports the result when there is none
+  void xboard_think();
+  // analyses until a command interrupts it
+  void xboard_analyze();
+  // a line that arrived during an xboard search (see read_search_input)
+  void read_xboard_search_input(std::string&& line);
+
   // Reads one line that arrived during a search: "stop" and "quit" (or the end of the
   // input) end the search, "isready" is answered at once, anything else waits in
   // pending_ until the search is over.
@@ -59,6 +104,10 @@ struct Game {
   GameState game_state_{ start_game };
   int score_{ };
   bool verbose_{ false };
+  Protocol protocol_{ Protocol::uci };
+  XboardState xboard_{ };
+  // the xboard command that ended the search makes its move void ("force", "new", ...)
+  bool discard_move_{ };
 };
 
 } // namespace maharajah

@@ -91,20 +91,25 @@ bool is_token(const string_view input, const string_view token) {
   return input.starts_with(token) && (input.size() == token.size() || input[token.size()] == ' ' || input[token.size()] == '\n');
 }
 
-// value of a "setoption name <name> value <value>" line for option `name`
-optional<string_view> option_value(const string_view input, const string_view name) {
+// name and value of a "setoption name <name> value <value>" line
+optional<pair<string_view, string_view>> option_name_value(const string_view input) {
   constexpr string_view prefix{ "setoption name " };
   constexpr string_view separator{ " value " };
-  if(!input.starts_with(prefix) || !input.substr(prefix.size()).starts_with(name) || !input.substr(prefix.size() + name.size()).starts_with(separator))
+  if(!input.starts_with(prefix))
     return nullopt;
-  return input.substr(prefix.size() + name.size() + separator.size());
+  const string_view rest = input.substr(prefix.size());
+  const auto at = rest.find(separator);
+  if(at == string_view::npos)
+    return nullopt;
+  return pair{ rest.substr(0, at), rest.substr(at + separator.size()) };
 }
 
 } // namespace
 
 Game::Game() {
+  // once the search is told to stop, later lines wait for the move to be sent
   engine_.time_control.poll = [this](TimeControl&) {
-    if(input_waiting())
+    if(!stop_requested_ && input_waiting())
       read_search_input();
   };
 }
@@ -122,6 +127,11 @@ void Game::read_search_input() {
 
   if(!line.empty() && line.back() == '\r')
     line.pop_back();
+
+  if(protocol_ == Protocol::xboard) {
+    read_xboard_search_input(std::move(line));
+    return;
+  }
 
   if(is_token(line, "stop") || is_token(line, "quit")) {
     stop_requested_ = true;
@@ -306,17 +316,30 @@ void Game::parse_go(const string_view command) {
     return;
   }
 
-  TimeControl& time = engine_.time_control;
-  time.reset();
-
   const Colors side = engine_.board.state.side;
   const int increment = go_argument(command, side == white ? "winc" : "binc", 0);
-  int uci_time = go_argument(command, side == white ? "wtime" : "btime", -1);
-  const int clock_time = uci_time;
-  int moves_to_go = go_argument(command, "movestogo", 30);
+  const int clock_time = go_argument(command, side == white ? "wtime" : "btime", -1);
+  const int moves_to_go = go_argument(command, "movestogo", 30);
   const int movetime = go_argument(command, "movetime", -1);
   int depth = go_argument(command, "depth", -1);
   const bool is_infinite = command.find("infinite") != string_view::npos;
+
+  set_time_limits(clock_time, increment, moves_to_go, movetime, depth);
+
+  // no depth limit: search until the time runs out or "stop" arrives
+  if(depth == -1)
+    depth = Limits::max_ply;
+
+  // a pure fixed-depth search runs to completion; anything else listens for "stop"
+  engine_.time_control.poll_input = engine_.time_control.timeset || movetime != -1 || depth == Limits::max_ply;
+
+  search_position(depth, is_infinite);
+}
+
+void Game::set_time_limits(const int clock_time, const int increment, int moves_to_go, const int movetime, const int depth) {
+  TimeControl& time = engine_.time_control;
+  time.reset();
+  int uci_time = clock_time;
 
   if(movetime != -1) {
     uci_time = movetime;
@@ -359,15 +382,6 @@ void Game::parse_go(const string_view command) {
       time.soft_stoptime = min(time.soft_stoptime, time.stoptime);
     }
   }
-
-  // no depth limit: search until the time runs out or "stop" arrives
-  if(depth == -1)
-    depth = Limits::max_ply;
-
-  // a pure fixed-depth search runs to completion; anything else listens for "stop"
-  time.poll_input = time.timeset || movetime != -1 || depth == Limits::max_ply;
-
-  search_position(depth, is_infinite);
 }
 
 /*  Example UCI commands to init position on chess board
@@ -462,50 +476,58 @@ void Game::uci_loop() {
       break;
     }
 
+    // xboard: the rest of the session speaks CECP
+    else if(is_token(input, "xboard")) {
+      xboard_loop();
+      break;
+    }
+
     // uci
     else if(input.starts_with("uci")) {
       print_uci_info();
     }
 
-    else if(const auto hash_mb = option_value(input, "Hash")) {
-      engine_.transposition_table.resize(clamp(to_int(*hash_mb), min_hash_mb, max_hash_mb));
-    }
-
-    else if(const auto skill = option_value(input, "Skill Level")) {
-      engine_.search_config = SearchConfig::for_skill(to_int(*skill));
-    }
-
-    else if(const auto threads = option_value(input, "Threads")) {
-      engine_.threads = clamp(to_int(*threads), Engine::min_threads, Engine::max_threads);
-    }
-
-    // a network file replaces the built-in network, "<empty>" restores it; a file that
-    // cannot be loaded leaves the classic evaluation
-    else if(const auto eval_file = option_value(input, "EvalFile")) {
-      const string path{ *eval_file };
-      if(path.empty() || path == "<empty>") {
-        engine_.nnue.load_default_weights();
-      } else if(!engine_.nnue.load_weights(path.c_str())) {
-        cout << "info string cannot load the network " << path << "\n" << flush;
-      }
-    }
-
-    // "false" switches to the classic evaluation
-    else if(const auto use_nnue = option_value(input, "UseNNUE")) {
-      engine_.eval_config.eval_mode = *use_nnue == "false" ? EvalMode::classic : EvalMode::nnue;
-    }
-
-    // a nonzero seed makes the weaker skill levels repeat the same games; 0 keeps the
-    // system-random seed the engine started with
-    else if(const auto seed = option_value(input, "Seed")) {
-      if(const unsigned long value = strtoul(string{ *seed }.c_str(), nullptr, 10))
-        engine_.random.state = static_cast<unsigned int>(value);
+    else if(const auto option = option_name_value(input)) {
+      set_option(option->first, option->second);
     }
 
     // "quit" arrived during a search
     if(engine_.time_control.quit)
       break;
   }
+}
+
+bool Game::set_option(const string_view name, const string_view value) {
+  if(name == "Hash") {
+    engine_.transposition_table.resize(clamp(to_int(value), min_hash_mb, max_hash_mb));
+  } else if(name == "Skill Level") {
+    engine_.search_config = SearchConfig::for_skill(to_int(value));
+  } else if(name == "Threads") {
+    engine_.threads = clamp(to_int(value), Engine::min_threads, Engine::max_threads);
+  } else if(name == "EvalFile") {
+    // a network file replaces the built-in network, "<empty>" restores it; a file that
+    // cannot be loaded leaves the classic evaluation
+    const string path{ value };
+    if(path.empty() || path == "<empty>") {
+      engine_.nnue.load_default_weights();
+    } else if(!engine_.nnue.load_weights(path.c_str())) {
+      if(protocol_ == Protocol::xboard)
+        cout << "telluser cannot load the network " << path << "\n" << flush;
+      else
+        cout << "info string cannot load the network " << path << "\n" << flush;
+    }
+  } else if(name == "UseNNUE") {
+    // "false" (xboard: "0") switches to the classic evaluation
+    engine_.eval_config.eval_mode = value == "false" || value == "0" ? EvalMode::classic : EvalMode::nnue;
+  } else if(name == "Seed") {
+    // a nonzero seed makes the weaker skill levels repeat the same games; 0 keeps the
+    // system-random seed the engine started with
+    if(const unsigned long seed = strtoul(string{ value }.c_str(), nullptr, 10))
+      engine_.random.state = static_cast<unsigned int>(seed);
+  } else {
+    return false;
+  }
+  return true;
 }
 
 void Game::play(const bool debug) {

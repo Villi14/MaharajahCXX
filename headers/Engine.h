@@ -42,6 +42,10 @@ struct TimeControl {
   void set_movetime(int movetime_ms);
 };
 
+// how the search reports its progress: UCI "info" lines or xboard thinking lines
+// ("ply score time nodes pv", time in centiseconds, mate as 100000 + moves)
+enum class InfoFormat { uci, xboard };
+
 // Everything that persists between searches: the position, the hash table,
 // strength settings and the random stream used by weaker skill levels.
 struct Engine {
@@ -59,6 +63,7 @@ struct Engine {
   Nnue nnue{ };
   // search threads; more than one is nondeterministic (see run_search)
   int threads{ min_threads };
+  InfoFormat info_format{ InfoFormat::uci };
 
   // Loads a FEN. A malformed FEN is rejected and leaves the position unchanged; a
   // position without exactly one king per side is rejected and the start position is

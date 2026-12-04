@@ -167,6 +167,16 @@ seeded from the system, so a fresh engine varies its games; a nonzero value repe
 answers `isready` without stopping, and keeps any other command until it is over. After
 `go infinite` the move is held back until `stop`. The `info` lines carry `nps` and `hashfull`.
 
+The engine also speaks xboard / CECP version 2 (WinBoard, XBoard, Cute Chess, Akhara): the
+command `xboard` switches to it for the rest of the session. Features: `ping`, `setboard`
+(the engine's FEN, compound pieces and fields 7-8 included), `usermove`, `time`, `analyze`,
+`memory` (the hash in MB), `smp` (`cores`), `variants="normal"`, moves in coordinate notation,
+and the options `Skill Level`, `UseNNUE`, `EvalFile` and `Seed`. It handles `new`, `force`,
+`go`, `playother`, `level`, `st`, `sd`, `time`/`otim`, `?` (move now), `undo`/`remove`,
+`result`, `post`/`nopost` and `analyze`/`exit`. Thinking lines give mates as 100000 + moves;
+with no legal move on its turn the engine sends the result (`1-0 {White mates}`,
+`1/2-1/2 {Stalemate}`) instead of a move.
+
 ## C interface
 
 `build/sources/libmaharajah_ffi` exports the `mah_*` functions declared in

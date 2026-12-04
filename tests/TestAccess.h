@@ -16,6 +16,10 @@ struct GameTestAccess {
   static const Board& board(const Game& game) {
     return game.engine_.board;
   }
+  // the xboard game state (level, st, sd, time, force, ...)
+  static const auto& xboard(const Game& game) {
+    return game.xboard_;
+  }
 };
 
 struct SearchTestAccess {

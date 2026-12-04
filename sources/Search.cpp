@@ -144,6 +144,16 @@ bool Search::should_return_draw_score() const {
 
 void Search::print_info(std::ostream& out, const int score, const int depth, const int elapsed) const {
   const u64 nodes = nodes_ + engine_.time_control.helper_nodes.load(std::memory_order_relaxed);
+  if(engine_.info_format == InfoFormat::xboard) {
+    const int mate_in = Scores::mate_in_moves(score);
+    const int xboard_score = mate_in > 0 ? 100000 + mate_in : mate_in < 0 ? -100000 + mate_in : score;
+    out << depth << ' ' << xboard_score << ' ' << elapsed / 10 << ' ' << nodes;
+    for(int count{ }; count < pv_length_[0]; ++count)
+      out << ' ' << Board::move_to_string(pv_table_[0][count]);
+    out << '\n' << std::flush;
+    return;
+  }
+
   if(const int mate_in = Scores::mate_in_moves(score))
     out << "info score mate " << mate_in;
   else

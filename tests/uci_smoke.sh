@@ -91,3 +91,21 @@ if printf '%s\n' "$output" | grep -q '^bestmove a8a8$'; then
   echo "uci_smoke failed: invalid null bestmove from non-terminal position" >&2
   exit 1
 fi
+
+# xboard: the handshake, a game move, and "?" / EOF on a real stdin
+xboard_output="$(printf 'xboard\nprotover 2\nnew\nsd 2\nusermove e2e4\nping 1\nquit\n' | "$engine_path")"
+printf '%s\n' "$xboard_output" | grep -q '^feature .*done=1'
+printf '%s\n' "$xboard_output" | grep -q '^move '
+printf '%s\n' "$xboard_output" | grep -q '^pong 1$'
+
+move_now_output="$( (printf 'xboard\nprotover 2\nnew\nforce\ngo\n'; sleep 1; printf '?\n'; sleep 1; printf 'quit\n') | run_bounded 5 "$engine_path")"
+if ! printf '%s\n' "$move_now_output" | grep -q '^move '; then
+  echo "uci_smoke failed: xboard '?' did not make the engine move" >&2
+  exit 1
+fi
+
+# EOF while the engine thinks (40 moves in 5 minutes: seconds per move) ends it
+if ! printf 'xboard\nprotover 2\nnew\nforce\ngo\n' | run_bounded 5 "$engine_path" >/dev/null 2>&1; then
+  echo "uci_smoke failed: xboard engine did not exit on stdin EOF during a search" >&2
+  exit 1
+fi
