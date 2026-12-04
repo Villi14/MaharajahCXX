@@ -21,8 +21,12 @@ run_bounded() {
     "$timeout_cmd" "$secs" "$@"
     return $?
   fi
-  "$@" &
+  # A background command of a non-interactive shell reads /dev/null unless its input is
+  # redirected: hand it the caller's stdin (the pipe of commands) through fd 3.
+  exec 3<&0
+  "$@" <&3 3<&- &
   cmd_pid=$!
+  exec 3<&-
   ( sleep "$secs"; kill "$cmd_pid" 2>/dev/null ) &
   watcher_pid=$!
   if wait "$cmd_pid" 2>/dev/null; then
