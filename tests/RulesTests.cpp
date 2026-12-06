@@ -281,6 +281,26 @@ TEST_F(rules_test_fixture, without_field_eight_no_variant_pawn_double_steps) {
   EXPECT_EQ(board.state.pawn_unmoved, zero);
 }
 
+// A variant pawn captured before its first move leaves field 8, and the pawn that
+// takes its square does not inherit its double step.
+TEST_F(rules_test_fixture, a_captured_unmoved_pawn_leaves_field_eight) {
+  // a piece takes it: c4 leaves the list, the untouched e4 stays
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/2p1p3/8/3N4/4K3 w - - 0 1 Vv c4e4"));
+  ASSERT_TRUE(play("d2c4"));
+  EXPECT_FALSE(get_bit(board.state.pawn_unmoved, c4));
+  EXPECT_TRUE(get_bit(board.state.pawn_unmoved, e4));
+  EXPECT_TRUE(board.to_fen().ends_with(" Vv e4"));
+
+  // a pawn takes it: both leave the list, and the capturer on c4 has no double step
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/2p5/1P6/8/4K3 w - - 0 1 Vv b3c4"));
+  ASSERT_TRUE(play("b3c4"));
+  EXPECT_EQ(board.state.pawn_unmoved, zero);
+  EXPECT_TRUE(board.to_fen().ends_with(" Vv -"));
+  ASSERT_TRUE(play("e8d8"));
+  EXPECT_EQ(parse("c4c6"), 0);
+  EXPECT_NE(parse("c4c5"), 0);
+}
+
 TEST_F(rules_test_fixture, a_variant_pawn_double_steps_only_once) {
   ASSERT_TRUE(board.parse_fen("4k3/8/8/8/P7/8/8/4K3 w - - 0 1 Vv a4"));
   ASSERT_TRUE(play("a4a6"));
