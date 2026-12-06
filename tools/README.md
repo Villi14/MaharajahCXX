@@ -14,7 +14,8 @@ for node counts and speed of this engine alone.
   `selfplay`, `legalmoves`, `bench`, `uci`), a port of MaharajahC's
   `tools/maharajah_tool.c`; see the main [README](../README.md#maharajah_tool). Its
   smoke tests are in `tests/`.
-- `build_wasm.sh` — builds the browser module (`mah_wasm_*`) with Emscripten.
+- `build_wasm.sh` — builds the browser modules (`mah_wasm_*`) with Emscripten: SIMD and scalar
+  (`maharajah_engine_nosimd`).
 - `embed_net.py` — writes `sources/NnueDefault.cpp`, the network compiled into the
   engine, from a `.nnue` file (`python3 tools/embed_net.py nets/net6.nnue`). Every
   engine starts with it; UCI `EvalFile` loads another file (`<empty>` restores the

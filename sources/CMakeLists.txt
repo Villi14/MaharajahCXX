@@ -11,6 +11,8 @@ list(FILTER ENGINE_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
 # overflows Emscripten's default 64 KB stack; 1 MB covers max_ply plies with room.
 # -msimd128 -msse2: Emscripten maps the SSE2 NNUE code onto wasm SIMD (551 kN/s vs 130
 # scalar in Node, 2026-10-04); every current browser has it (Safari since 16.4).
+# maharajah_engine_nosimd is the scalar build for the rest: the iPhone 6s stops at iOS 15,
+# the oldest system the module has to start on (MIN_SAFARI_VERSION).
 if(EMSCRIPTEN)
   set(MAHARAJAH_WASM_EXPORTS
     _mah_wasm_init _mah_wasm_set_position_fen _mah_wasm_apply_move _mah_wasm_game_status
@@ -18,21 +20,27 @@ if(EMSCRIPTEN)
     _mah_wasm_set_difficulty_level _mah_wasm_analyze_time)
   list(JOIN MAHARAJAH_WASM_EXPORTS "," MAHARAJAH_WASM_EXPORTS)
 
-  add_executable(maharajah_engine ${ENGINE_SOURCES})
-  target_compile_options(maharajah_engine PRIVATE -flto -msimd128 -msse2)
-  target_link_options(maharajah_engine PRIVATE
-    -flto
-    -sALLOW_MEMORY_GROWTH=1
-    -sINITIAL_MEMORY=67108864
-    -sSTACK_SIZE=1048576
-    -sMODULARIZE=1
-    -sEXPORT_ES6=1
-    -sEXPORT_NAME=createMaharajahEngine
-    -sENVIRONMENT=web,node
-    -sNO_EXIT_RUNTIME=1
-    "-sEXPORTED_FUNCTIONS=[${MAHARAJAH_WASM_EXPORTS}]"
-    "-sEXPORTED_RUNTIME_METHODS=[cwrap]")
-  set_target_properties(maharajah_engine PROPERTIES SUFFIX ".js")
+  function(add_maharajah_wasm target)
+    add_executable(${target} ${ENGINE_SOURCES})
+    target_compile_options(${target} PRIVATE -flto ${ARGN})
+    target_link_options(${target} PRIVATE
+      -flto
+      -sALLOW_MEMORY_GROWTH=1
+      -sINITIAL_MEMORY=67108864
+      -sSTACK_SIZE=1048576
+      -sMODULARIZE=1
+      -sEXPORT_ES6=1
+      -sEXPORT_NAME=createMaharajahEngine
+      -sENVIRONMENT=web,node
+      -sNO_EXIT_RUNTIME=1
+      "-sEXPORTED_FUNCTIONS=[${MAHARAJAH_WASM_EXPORTS}]"
+      "-sEXPORTED_RUNTIME_METHODS=[cwrap]")
+    set_target_properties(${target} PROPERTIES SUFFIX ".js")
+  endfunction()
+
+  add_maharajah_wasm(maharajah_engine -msimd128 -msse2)
+  add_maharajah_wasm(maharajah_engine_nosimd)
+  target_link_options(maharajah_engine_nosimd PRIVATE -sMIN_SAFARI_VERSION=150000)
   return()
 endif()
 

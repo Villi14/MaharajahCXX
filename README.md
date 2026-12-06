@@ -76,6 +76,10 @@ cmake -S . -B build -DMAHARAJAH_SANITIZE=ON  # ASan + UBSan
 cmake --build build
 ```
 
+`-DMAHARAJAH_BUILD_TESTS=OFF` builds only the engine: no googletest, no tests, no tools.
+`-DMAHARAJAH_BUILD_TOOLS=ON` beside it adds the command-line tools (`maharajah_tool`,
+`maharajah_texel`) without googletest.
+
 ### Linux ARM64 (cross-compiled)
 
 With the `aarch64-linux-gnu` toolchain (`g++-aarch64-linux-gnu` on Debian/Ubuntu):
@@ -200,7 +204,9 @@ the score, mate distance and depth. The network is managed with `mah_set_eval_mo
 ## Browser build
 
 `tools/build_wasm.sh [out_dir]` builds `maharajah_engine.js` + `.wasm` with Emscripten
-(`emcc` on `PATH`) into `build-wasm/out`. It is a drop-in replacement for the module
+(`emcc` on `PATH`) into `build-wasm/out`, and beside it `maharajah_engine_nosimd.js` + `.wasm`,
+the same module without wasm SIMD for browsers that lack it (it starts on Safari 15 / iOS 15,
+the last system of the iPhone 6s). The SIMD module is a drop-in replacement for the module
 MaharajahC builds for the web game: an ES6 factory `createMaharajahEngine` exporting the
 same `mah_wasm_*` functions plus `mah_wasm_analyze_time` ([headers/wasm/maharajah_wasm.h](headers/wasm/maharajah_wasm.h)),
 which return strings instead of filling buffers and are called through `cwrap`:

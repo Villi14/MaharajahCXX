@@ -52,8 +52,14 @@ endif()
 # off for builds that only need the engine (e.g. the server's libmaharajah_ffi):
 # skips fetching googletest and building the tests and tools
 option(MAHARAJAH_BUILD_TESTS "Build the tests and the command-line tools" ON)
+# the tools alone, without googletest (the server's game analysis runs maharajah_tool)
+option(MAHARAJAH_BUILD_TOOLS "Build the command-line tools" ${MAHARAJAH_BUILD_TESTS})
 
 add_subdirectory(sources)
+
+if (MAHARAJAH_BUILD_TOOLS)
+  add_subdirectory(tools)
+endif()
 
 if (NOT MAHARAJAH_BUILD_TESTS)
   return()
@@ -70,4 +76,3 @@ fetchcontent_declare(
 fetchcontent_makeavailable(googletest)
 
 add_subdirectory(tests)
-add_subdirectory(tools)
