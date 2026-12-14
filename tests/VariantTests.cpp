@@ -92,7 +92,7 @@ TEST_F(variant_test_fixture, fen_field_eight_tracks_unmoved_pawns) {
   EXPECT_FALSE(get_bit(board.state.pawn_unmoved, c4));
 }
 
-// D / d (agreed with H. G. Muller): a pawn that may still double-step, read like a square of
+// D / d (H. G. Muller's notation): a pawn that may still double-step, read like a square of
 // field 8; without field 7 it also makes its side variant
 TEST_F(variant_test_fixture, fen_double_step_letter_marks_unmoved_pawns) {
   ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/2D1P3/8/4K3 w - - 0 1 V"));
@@ -125,7 +125,7 @@ TEST_F(variant_test_fixture, fen_double_step_letter_marks_unmoved_pawns) {
   EXPECT_FALSE(get_bit(board.state.pawn_unmoved, d2));
 }
 
-// field 7 as the list of promotion pieces (proposed by H. G. Muller) reads like V / v
+// field 7 as the list of promotion pieces (H. G. Muller's notation) reads like V / v
 TEST_F(variant_test_fixture, fen_field_seven_reads_the_promotion_list) {
   struct Case { const char* field; bool white_variant; bool black_variant; };
   for(const Case c : { Case{ "QRBNMCAqrbn", true, false }, Case{ "QRBNqrbnmca", false, true },

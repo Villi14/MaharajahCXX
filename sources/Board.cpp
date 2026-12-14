@@ -452,7 +452,7 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 
   // parse into a temporary so a malformed FEN leaves the board untouched
   BoardState parsed{ };
-  // D / d: a pawn that may still double-step (the form agreed with H. G. Muller); it reads
+  // D / d: a pawn that may still double-step (H. G. Muller's notation); it reads
   // like a square of field 8 and marks its side as variant when field 7 is absent
   array<bool, 2> has_double_step_letter{ };
 
