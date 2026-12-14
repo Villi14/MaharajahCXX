@@ -56,6 +56,8 @@ struct Game {
     std::vector<std::string> moves{ };
     bool force{ };
     bool analyzing{ };
+    // "variant maharajahd": setboard takes D / d pawns and the promotion list
+    bool maharajahd{ };
     bool post{ true };
     Colors engine_side{ black };
     // "level MPS BASE INC" (40 moves in 5 minutes until one arrives), "st", "sd", "time"

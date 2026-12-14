@@ -1,12 +1,15 @@
 // The xboard / CECP side of Game (protocol version 2), entered by the "xboard" command:
 // moves in coordinate notation, positions by setboard (the engine's own FEN, compound
 // pieces and fields 7-8 included), thinking lines while "post" is on, and analyze mode.
+// "variant maharajahd" is the same game in H. G. Muller's notation: unmoved pawns are
+// D / d and field 7 lists the promotion pieces.
 // The UCI side is in Game.cpp.
 
 #include "../headers/Game.h"
 #include "../headers/Search.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdlib>
 #include <iostream>
@@ -66,12 +69,45 @@ bool keeps_search(const string_view command) {
   return false;
 }
 
+// Whether the engine plays `fen` by the rules of "maharajahd", where D / d alone gives the
+// double step and the list in field 7 alone the promotions. The engine knows two kinds of
+// sides: classic (Q, R, B, N; double step by rank) and variant (any unmoved pawn; also M, C,
+// A). So a classic side's pawns must be D exactly on its home rank; anything else is refused
+// rather than played by the wrong rules. Empty when fine; `fen` has been parsed already.
+string_view maharajahd_problem(const string_view fen, const array<bool, 2>& side_variant) {
+  string_view rest = fen;
+  string_view placement, promotions;
+  for(int field{ }; field < 7 && !rest.empty(); ++field) {
+    const auto [word, after] = split_command(rest);
+    if(field == 0)
+      placement = word;
+    if(field == 6)
+      promotions = word;
+    rest = after;
+  }
+
+  int rank{ 8 };
+  for(const char ch : placement) {
+    if(ch == '/')
+      --rank;
+    if(ch != 'P' && ch != 'D' && ch != 'p' && ch != 'd')
+      continue;
+    const bool is_white = ch == 'P' || ch == 'D';
+    if(promotions.find(is_white ? 'Q' : 'q') == string_view::npos)
+      return "maharajahd needs the promotion pieces after the move number";
+    const bool unmoved = ch == 'D' || ch == 'd';
+    if(!side_variant[is_white ? white : black] && unmoved != (rank == (is_white ? 2 : 7)))
+      return "a side promoting to Q, R, B, N only needs D / d on its home rank and nowhere else";
+  }
+  return { };
+}
+
 } // namespace
 
 void Game::print_xboard_features() const {
   cout << "feature done=0\n";
   cout << "feature myname=\"Maharajah " << MAHARAJAH_VERSION << "\" ping=1 setboard=1 usermove=1 time=1 draw=0 sigint=0 sigterm=0"
-       << " reuse=1 analyze=1 colors=0 san=0 nps=0 debug=0 pause=0 exclude=0 memory=1 smp=1 variants=\"normal\"\n";
+       << " reuse=1 analyze=1 colors=0 san=0 nps=0 debug=0 pause=0 exclude=0 memory=1 smp=1 variants=\"normal,maharajahd\"\n";
   cout << "feature option=\"Skill Level -spin " << SearchConfig::max_skill << ' ' << SearchConfig::min_skill << ' ' << SearchConfig::max_skill
        << "\"\n";
   cout << "feature option=\"UseNNUE -check 1\"\n";
@@ -220,6 +256,7 @@ bool Game::xboard_command(const string_view line) {
   } else if(command == "new") {
     xboard_.start_fen = Fen::start_position;
     xboard_.moves.clear();
+    xboard_.maharajahd = false;
     xboard_.force = false;
     xboard_.engine_side = black;
     xboard_.depth = -1;
@@ -227,7 +264,10 @@ bool Game::xboard_command(const string_view line) {
     xboard_replay();
     engine_.transposition_table.clear();
   } else if(command == "variant") {
-    if(rest != "normal")
+    // the start position and the moves are the same in both; only setboard's notation differs
+    if(rest == "normal" || rest == "maharajahd")
+      xboard_.maharajahd = rest == "maharajahd";
+    else
       cout << "Error (unsupported variant): " << rest << '\n' << flush;
   } else if(command == "force") {
     xboard_.force = true;
@@ -259,6 +299,9 @@ bool Game::xboard_command(const string_view line) {
   } else if(command == "setboard") {
     if(const auto loaded = engine_.set_position(rest); !loaded) {
       cout << "tellusererror Illegal position: " << loaded.error() << '\n' << flush;
+      xboard_replay();
+    } else if(const auto problem = xboard_.maharajahd ? maharajahd_problem(rest, engine_.board.state.side_variant) : string_view{ }; !problem.empty()) {
+      cout << "tellusererror Illegal position: " << problem << '\n' << flush;
       xboard_replay();
     } else {
       xboard_.start_fen = string{ rest };

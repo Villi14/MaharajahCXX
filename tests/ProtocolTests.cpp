@@ -289,7 +289,7 @@ TEST_F(protocol_test, xboard_switches_from_uci_and_answers_protover_with_feature
   EXPECT_GT(line_index(out, "feature done=1"), line_index(out, "feature myname="));
   const string features = lines_of(out)[line_index(out, "feature myname=")];
   for(const string feature : { "myname=\"Maharajah ", " ping=1", " setboard=1", " usermove=1", " time=1", " sigint=0", " sigterm=0", " reuse=1",
-                               " analyze=1", " colors=0", " san=0", " memory=1", " smp=1", " variants=\"normal\"" })
+                               " analyze=1", " colors=0", " san=0", " memory=1", " smp=1", " variants=\"normal,maharajahd\"" })
     EXPECT_NE(features.find(feature), string::npos) << feature;
   for(const string option : { "Skill Level -spin", "UseNNUE -check", "EvalFile -file", "Seed -spin" })
     EXPECT_EQ(count_prefix(out, "feature option=\"" + option), 1) << option;
@@ -321,10 +321,52 @@ TEST_F(protocol_test, xboard_new_resets_the_game) {
   EXPECT_EQ(xboard().clock_ms, -1);
 }
 
-TEST_F(protocol_test, xboard_variant_normal_only) {
-  const string out = run(game, xboard_start + "variant normal\nvariant crazyhouse\nquit\n");
+TEST_F(protocol_test, xboard_variant_normal_and_maharajahd_only) {
+  const string out = run(game, xboard_start + "variant normal\nvariant maharajahd\nvariant crazyhouse\nquit\n");
   EXPECT_EQ(count_prefix(out, "Error"), 1);
   EXPECT_TRUE(has_line(out, "Error (unsupported variant): crazyhouse"));
+}
+
+// The Wall against the orthodox army as Akhara sends it: every Wall pawn may double-step
+// and promote to M, C, A; Black plays orthodox chess.
+TEST_F(protocol_test, xboard_maharajahd_plays_the_wall) {
+  const string wall = "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn";
+  const string out = run(game, xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + wall
+                                 + "\nusermove a4a6\nusermove b7b5\nusermove h4h5\nusermove b5b3\nsd 2\ngo\nquit\n");
+  EXPECT_EQ(count_prefix(out, "tellusererror"), 0) << out;
+  EXPECT_TRUE(xboard().maharajahd);
+  EXPECT_EQ(xboard().start_fen, wall);
+  EXPECT_TRUE(board().state.side_variant[white]);
+  EXPECT_FALSE(board().state.side_variant[black]);
+  // b5b3 is refused: the pawn has moved
+  EXPECT_TRUE(has_line(out, "Illegal move: b5b3"));
+  EXPECT_EQ(xboard().moves.size(), 4u);
+  EXPECT_FALSE(engine_move(out).empty());
+
+  (void)run(game, xboard_start + "new\nquit\n");
+  EXPECT_FALSE(xboard().maharajahd);
+}
+
+// Mixes of the two kinds of sides are refused, not played by other rules.
+TEST_F(protocol_test, xboard_maharajahd_refuses_rules_the_engine_does_not_play) {
+  const vector<string> refused{
+    // double steps from anywhere, but orthodox promotion only
+    "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn",
+    // an orthodox side's p on its home rank would have no double step
+    "rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn",
+    // no promotion list
+    "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1",
+  };
+  for(const string& fen : refused) {
+    Game other;
+    const string out = run(other, xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + fen + "\nquit\n");
+    EXPECT_EQ(count_prefix(out, "tellusererror Illegal position"), 1) << fen;
+    EXPECT_EQ(GameTestAccess::board(other).to_fen(), start_fen()) << fen;
+  }
+  for(const string fen : { "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn", "4k3/2d5/8/3p4/8/2P5/8/M3K3 w - - 0 1 QRBNMCAqrbn" }) {
+    Game other;
+    EXPECT_EQ(count_prefix(run(other, xboard_start + "new\nvariant maharajahd\nsetboard " + fen + "\nquit\n"), "tellusererror"), 0) << fen;
+  }
 }
 
 TEST_F(protocol_test, xboard_force_takes_moves_without_answering) {
