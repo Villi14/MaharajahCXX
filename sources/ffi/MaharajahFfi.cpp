@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <sstream>
 #include <string>
 
 using namespace maharajah;
@@ -77,17 +78,29 @@ int analyze(Engine& live, const int depth, char* out_move, const int out_len, in
   return 1;
 }
 
-// auto keeps what the FEN says (including per-side variant rights); the explicit
-// profiles pin both sides regardless of the material on the board
-void apply_rules_profile(Engine& live, const int rules_profile) {
+// whether the FEN has a 7th field (the promotion lists, or V / v)
+bool has_rules_field(const char* fen) {
+  std::istringstream fields{ std::string(fen) };
+  std::string field;
+  int count{ };
+  while(fields >> field)
+    ++count;
+  return count >= 7;
+}
+
+// auto keeps what the FEN says (including per-side promotion rights); the explicit
+// profiles pin both sides regardless of the material on the board, except that the
+// promotion lists of a FEN with field 7 always win
+void apply_rules_profile(Engine& live, const int rules_profile, const bool rules_field) {
   BoardState& state = live.board.state;
 
   if(rules_profile == mah_rules_variant) {
-    // both sides promote to the compound pieces and give up castling; the unmoved pawns
-    // stay as the FEN gave them
+    // the variant draw rules and no castling; the unmoved pawns stay as the FEN gave
+    // them; without field 7 both sides promote to the compound pieces (the 1.x meaning)
     state.standard_rules = false;
     state.castle = 0;
-    state.compound_promotion = { true, true };
+    if(!rules_field)
+      state.compound_promotion = { true, true };
     state.hash_key = generate_hash_key(state);
     return;
   }
@@ -143,7 +156,7 @@ FFI_PLUGIN_EXPORT int mah_set_position_fen_with_rules(const char* fen, const int
     (void)live.board.parse_fen(Fen::start_position);
 
   if(valid)
-    apply_rules_profile(live, rules_profile);
+    apply_rules_profile(live, rules_profile, has_rules_field(fen));
 
   live.transposition_table.clear();
   return valid ? 1 : 0;

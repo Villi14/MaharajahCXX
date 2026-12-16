@@ -37,7 +37,9 @@ FFI_PLUGIN_EXPORT int mah_init(void);
 FFI_PLUGIN_EXPORT int mah_set_position_fen(const char* fen);
 
 // Set position from a FEN string with an explicit rules profile.
-// rules_profile: 0 = auto, 1 = standard, 2 = variant.
+// rules_profile: 0 = auto, 1 = standard, 2 = variant (no castling, no
+// fifty-move rule; promotion to M, C, A for both sides only when the FEN has
+// no field 7, otherwise the FEN's promotion lists stand).
 // A FEN without exactly one king per side is rejected (returns 0) and the
 // engine is left on a safe startpos.
 // Returns 1 on success, 0 on failure.

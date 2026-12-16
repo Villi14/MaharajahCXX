@@ -180,6 +180,12 @@ TEST_F(ffi_api_test_fixture, amazon_promotion_under_the_variant_profile) {
 
   ASSERT_TRUE(mah_set_position_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1 "));
   EXPECT_FALSE(mah_apply_move("a7a8mx"));
+  // a FEN with promotion lists keeps them under the variant profile
+  ASSERT_TRUE(mah_set_position_fen_with_rules("7k/P7/8/8/8/8/8/K7 w - - 0 1 QRBNqrbn", mah_rules_variant));
+  EXPECT_FALSE(mah_apply_move("a7a8m"));
+  EXPECT_TRUE(mah_apply_move("a7a8q"));
+  ASSERT_TRUE(mah_set_position_fen_with_rules("7k/P7/8/8/8/8/8/K7 w - - 0 1 QRBNMCAqrbn", mah_rules_variant));
+  EXPECT_TRUE(mah_apply_move("a7a8m"));
 }
 
 TEST_F(ffi_api_test_fixture, pawns_on_the_edge_ranks_are_accepted_and_searched) {
