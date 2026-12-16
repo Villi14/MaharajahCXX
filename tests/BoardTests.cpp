@@ -156,6 +156,8 @@ TEST_F(board_test_fixture, generate_moves_test) {
   const auto set_single_piece = [&](const Colors side, const Pieces piece, const Squares square) {
     reset_board(board, side);
     board.state.bitboards[piece] = (one << square);
+    // a pawn on its home rank has not moved
+    board.state.pawn_unmoved = board.state.home_rank_pawns();
     board.update_occupancies();
     board.generate_moves(moves_list);
   };

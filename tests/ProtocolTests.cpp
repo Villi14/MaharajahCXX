@@ -328,7 +328,7 @@ TEST_F(protocol_test, xboard_variant_normal_and_maharajahd_only) {
 }
 
 // The Wall against the orthodox army as Akhara sends it: every Wall pawn may double-step
-// and promote to M, C, A; Black plays orthodox chess.
+// and, as the list says, promote to M, C, A; Black plays orthodox chess.
 TEST_F(protocol_test, xboard_maharajahd_plays_the_wall) {
   const string wall = "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn";
   const string out = run(game, xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + wall
@@ -336,8 +336,8 @@ TEST_F(protocol_test, xboard_maharajahd_plays_the_wall) {
   EXPECT_EQ(count_prefix(out, "tellusererror"), 0) << out;
   EXPECT_TRUE(xboard().maharajahd);
   EXPECT_EQ(xboard().start_fen, wall);
-  EXPECT_TRUE(board().state.side_variant[white]);
-  EXPECT_FALSE(board().state.side_variant[black]);
+  EXPECT_TRUE(board().state.compound_promotion[white]);
+  EXPECT_FALSE(board().state.compound_promotion[black]);
   // b5b3 is refused: the pawn has moved
   EXPECT_TRUE(has_line(out, "Illegal move: b5b3"));
   EXPECT_EQ(xboard().moves.size(), 4u);
@@ -347,26 +347,25 @@ TEST_F(protocol_test, xboard_maharajahd_plays_the_wall) {
   EXPECT_FALSE(xboard().maharajahd);
 }
 
-// Mixes of the two kinds of sides are refused, not played by other rules.
-TEST_F(protocol_test, xboard_maharajahd_refuses_rules_the_engine_does_not_play) {
-  const vector<string> refused{
-    // double steps from anywhere, but orthodox promotion only
-    "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn",
-    // an orthodox side's p on its home rank would have no double step
-    "rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn",
-    // no promotion list
-    "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1",
-  };
-  for(const string& fen : refused) {
+// Every mix of promotion list and D / d is played as written, none refused.
+TEST_F(protocol_test, xboard_maharajahd_plays_every_mix_of_rules) {
+  for(const string fen : {
+          // double steps from anywhere, but orthodox promotion only
+          "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn",
+          // Black's p on its home rank has no double step
+          "rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn",
+          "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn",
+          "4k3/2d5/8/3p4/8/2P5/8/M3K3 w - - 0 1 QRBNMCAqrbn" }) {
     Game other;
     const string out = run(other, xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + fen + "\nquit\n");
-    EXPECT_EQ(count_prefix(out, "tellusererror Illegal position"), 1) << fen;
-    EXPECT_EQ(GameTestAccess::board(other).to_fen(), start_fen()) << fen;
+    EXPECT_EQ(count_prefix(out, "tellusererror"), 0) << fen;
+    EXPECT_EQ(GameTestAccess::board(other).to_fen(), fen == "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn" ? string(Fen::start_position) : fen) << fen;
   }
-  for(const string fen : { "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn", "4k3/2d5/8/3p4/8/2P5/8/M3K3 w - - 0 1 QRBNMCAqrbn" }) {
-    Game other;
-    EXPECT_EQ(count_prefix(run(other, xboard_start + "new\nvariant maharajahd\nsetboard " + fen + "\nquit\n"), "tellusererror"), 0) << fen;
-  }
+
+  // a FEN without the list: D / d where written, the home rank elsewhere
+  Game other;
+  (void)run(other, xboard_start + "new\nvariant maharajahd\nforce\nsetboard rnbqkbnr/pppppppp/8/8/DDDDDDDD/8/8/4K3 w kq - 0 1\nquit\n");
+  EXPECT_EQ(GameTestAccess::board(other).to_fen(), "rnbqkbnr/dddddddd/8/8/DDDDDDDD/8/8/4K3 w kq - 0 1 QRBNqrbn");
 }
 
 TEST_F(protocol_test, xboard_force_takes_moves_without_answering) {

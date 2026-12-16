@@ -53,27 +53,39 @@ TEST_F(variant_test_fixture, compound_pieces_give_check) {
   EXPECT_FALSE(board.is_square_attacked(d1, black));
 }
 
-// without field 7 a side is classic unless it holds a compound piece
-TEST_F(variant_test_fixture, fen_derives_variant_rules_per_side_from_compound_material) {
+// without field 7 a side promotes to M, C, A only if it holds a compound piece; castling
+// follows the castling field
+TEST_F(variant_test_fixture, fen_without_field_seven_derives_promotion_from_compound_material) {
   ASSERT_TRUE(board.parse_fen("r3k2r/8/8/8/8/8/8/R2AK2R w KQkq - 0 1"));
   EXPECT_FALSE(board.state.standard_rules);
-  EXPECT_TRUE(board.state.side_variant[white]);
-  EXPECT_FALSE(board.state.side_variant[black]);
-  // a variant side never castles, the classic one keeps its rights
-  EXPECT_EQ(board.state.castle, bk | bq);
+  EXPECT_TRUE(board.state.compound_promotion[white]);
+  EXPECT_FALSE(board.state.compound_promotion[black]);
+  EXPECT_EQ(board.state.castle, wk | wq | bk | bq);
 
   ASSERT_TRUE(board.parse_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"));
-  EXPECT_FALSE(board.state.side_variant[white]);
-  EXPECT_FALSE(board.state.side_variant[black]);
+  EXPECT_FALSE(board.state.compound_promotion[white]);
+  EXPECT_FALSE(board.state.compound_promotion[black]);
   EXPECT_EQ(board.state.castle, wk | wq | bk | bq);
 }
 
+// a castling right needs its king and rook on their start squares
+TEST_F(variant_test_fixture, fen_drops_castling_rights_without_king_and_rook) {
+  ASSERT_TRUE(board.parse_fen("r3k3/8/8/8/8/8/8/R4K1R w KQkq - 0 1"));
+  EXPECT_EQ(board.state.castle, bq);
+  EXPECT_FALSE(has_move(board, "f1h1"));
+  EXPECT_EQ(board.to_fen(1), "r3k3/8/8/8/8/8/8/R4K1R w q - 0 1");
+}
+
+// the first form: a 'v' side plays the old variant rules, compound promotion and no castling
 TEST_F(variant_test_fixture, fen_field_seven_sets_rules_per_side) {
   ASSERT_TRUE(board.parse_fen("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1 v"));
-  EXPECT_FALSE(board.state.side_variant[white]);
-  EXPECT_TRUE(board.state.side_variant[black]);
+  EXPECT_FALSE(board.state.compound_promotion[white]);
+  EXPECT_TRUE(board.state.compound_promotion[black]);
   EXPECT_EQ(board.state.castle, wk | wq);
   EXPECT_TRUE(has_move(board, "e1g1"));
+  // the classic side's home-rank pawns are unmoved; the variant side has no field 8
+  EXPECT_EQ(board.state.pawn_unmoved, board.state.bitboards[P]);
+  EXPECT_EQ(board.to_fen(1), "r3k2r/pppppppp/8/8/8/8/DDDDDDDD/R3K2R w KQ - 0 1 QRBNqrbnmca");
 }
 
 TEST_F(variant_test_fixture, variant_pawns_double_step_from_any_rank) {
@@ -92,66 +104,81 @@ TEST_F(variant_test_fixture, fen_field_eight_tracks_unmoved_pawns) {
   EXPECT_FALSE(get_bit(board.state.pawn_unmoved, c4));
 }
 
-// D / d (H. G. Muller's notation): a pawn that may still double-step, read like a square of
-// field 8; without field 7 it also makes its side variant
+// D / d (H. G. Muller's notation): a pawn that may still double-step
 TEST_F(variant_test_fixture, fen_double_step_letter_marks_unmoved_pawns) {
+  // in the first form a D counts like a square of field 8
   ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/2D1P3/8/4K3 w - - 0 1 V"));
   EXPECT_TRUE(has_move(board, "c3c5"));
   EXPECT_FALSE(has_move(board, "e3e5"));
   EXPECT_TRUE(get_bit(board.state.bitboards[P], c3));
   EXPECT_TRUE(get_bit(board.state.bitboards[P], e3));
-  EXPECT_EQ(board.to_fen(1), "4k3/8/8/8/8/2P1P3/8/4K3 w - - 0 1 V c3");
+  EXPECT_EQ(board.to_fen(1), "4k3/8/8/8/8/2D1P3/8/4K3 w - - 0 1 QRBNMCAqrbn");
 
-  // the Wall start written with D and no extra fields: White variant, Black orthodox
+  // the Wall start with no field 7: White's D pawns double-step, Black's home-rank pawns
+  // by rank; no compound piece, so nobody promotes to M, C, A
   ASSERT_TRUE(board.parse_fen("rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1"));
-  EXPECT_TRUE(board.state.side_variant[white]);
-  EXPECT_FALSE(board.state.side_variant[black]);
-  EXPECT_EQ(board.state.pawn_unmoved, board.state.bitboards[P]);
+  EXPECT_FALSE(board.state.compound_promotion[white]);
+  EXPECT_FALSE(board.state.compound_promotion[black]);
+  EXPECT_EQ(board.state.pawn_unmoved, board.state.bitboards[P] | board.state.bitboards[p]);
   EXPECT_TRUE(has_move(board, "a4a6"));
-  EXPECT_EQ(board.to_fen(1), "rnbqkbnr/pppppppp/8/8/PPPPPPPP/PPPPPPPP/PPPPPPPP/PNNPKNNP w kq - 0 1 V "
-                             "a4b4c4d4e4f4g4h4a3b3c3d3e3f3g3h3a2b2c2d2e2f2g2h2a1d1h1");
+  EXPECT_EQ(board.to_fen(1), "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn");
 
-  // the same position in the old form reads the same
+  // the same position in the first form has the same pawns and hash, and the old rights
   const BoardState from_letters = board.state;
   ASSERT_TRUE(board.parse_fen("rnbqkbnr/pppppppp/8/8/PPPPPPPP/PPPPPPPP/PPPPPPPP/PNNPKNNP w kq - 0 1 V "
                               "a4b4c4d4e4f4g4h4a3b3c3d3e3f3g3h3a2b2c2d2e2f2g2h2a1d1h1"));
   EXPECT_EQ(board.state.pawn_unmoved, from_letters.pawn_unmoved);
-  EXPECT_EQ(board.state.side_variant, from_letters.side_variant);
   EXPECT_EQ(board.state.hash_key, from_letters.hash_key);
+  EXPECT_TRUE(board.state.compound_promotion[white]);
+  EXPECT_EQ(board.to_fen(1), "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn");
 
   // d for Black; a D on a side that field 7 makes classic is a plain pawn
-  ASSERT_TRUE(board.parse_fen("4k3/8/2d5/8/8/8/3D4/4K3 b - - 0 1 v"));
+  ASSERT_TRUE(board.parse_fen("4k3/8/2d5/8/8/3D4/8/4K3 b - - 0 1 v"));
   EXPECT_TRUE(has_move(board, "c6c4"));
-  EXPECT_FALSE(get_bit(board.state.pawn_unmoved, d2));
+  EXPECT_FALSE(get_bit(board.state.pawn_unmoved, d3));
 }
 
-// field 7 as the list of promotion pieces (H. G. Muller's notation) reads like V / v
+// the second form: the list in field 7 alone gives M, C, A, the letter D / d alone the double
+// step, the castling field alone castling
 TEST_F(variant_test_fixture, fen_field_seven_reads_the_promotion_list) {
-  struct Case { const char* field; bool white_variant; bool black_variant; };
+  struct Case { const char* field; bool white_compound; bool black_compound; };
   for(const Case c : { Case{ "QRBNMCAqrbn", true, false }, Case{ "QRBNqrbnmca", false, true },
                        Case{ "MCAQRBNmcaqrbn", true, true }, Case{ "QRBNqrbn", false, false },
                        Case{ "NBRQ", false, false }, Case{ "qrbnmca", false, true } }) {
     ASSERT_TRUE(board.parse_fen(string("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1 ") + c.field)) << c.field;
-    EXPECT_EQ(board.state.side_variant[white], c.white_variant) << c.field;
-    EXPECT_EQ(board.state.side_variant[black], c.black_variant) << c.field;
+    EXPECT_EQ(board.state.compound_promotion[white], c.white_compound) << c.field;
+    EXPECT_EQ(board.state.compound_promotion[black], c.black_compound) << c.field;
+    EXPECT_EQ(board.state.castle, wk | wq | bk | bq) << c.field;
+    // no D / d: no pawn may double-step
+    EXPECT_EQ(board.state.pawn_unmoved, zero) << c.field;
+    EXPECT_FALSE(has_move(board, "e2e4")) << c.field;
   }
 
-  // a variant side promotes to the compound pieces, a classic one does not
+  // a side listing M, C, A promotes to them, another does not
   ASSERT_TRUE(board.parse_fen("4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 1 QRBNMCAqrbn"));
   EXPECT_TRUE(has_move(board, "b7b8m"));
   ASSERT_TRUE(board.parse_fen("4k3/1P6/8/8/8/8/6p1/4K3 b - - 0 1 QRBNMCAqrbn"));
   EXPECT_TRUE(has_move(board, "g2g1q"));
   EXPECT_FALSE(has_move(board, "g2g1m"));
 
-  // sets that are not part of the game, repeats and mixed forms are rejected
-  for(const char* field : { "QRBNM", "QRB", "QQRBN", "VQRBN", "QRBN-", "QRBNK" })
-    EXPECT_FALSE(board.parse_fen(string("4k3/8/8/8/8/8/8/4K3 w - - 0 1 ") + field)) << field;
+  // an army of orthodox pieces off the orthodox array: double step from any rank, Q R B N
+  ASSERT_TRUE(board.parse_fen("4k3/1P6/8/8/8/3D4/8/4K3 w - - 0 1 QRBNqrbn"));
+  EXPECT_TRUE(has_move(board, "d3d5"));
+  EXPECT_TRUE(has_move(board, "b7b8q"));
+  EXPECT_FALSE(has_move(board, "b7b8m"));
+  EXPECT_FALSE(has_move(board, "b7b8a"));
+
+  // sets that are not part of the game, repeats and mixed forms are rejected, and so is
+  // field 8 after a list
+  for(const char* field : { "QRBNM", "QRB", "QQRBN", "VQRBN", "QRBN-", "QRBNK", "QRBNqrbn -", "QRBNqrbn d3" })
+    EXPECT_FALSE(board.parse_fen(string("4k3/8/8/8/8/3D4/8/4K3 w - - 0 1 ") + field)) << field;
 }
 
 TEST_F(variant_test_fixture, fen_round_trips_all_fields) {
-  for(const string fen : { "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 -",
-                           "4k3/2m5/8/8/8/2P1P3/8/1A2K3 w - - 7 31 Vv c3",
-                           "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQ - 0 12 v -" }) {
+  for(const string fen : { "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+                           "4k3/2m5/8/8/8/2D1P3/8/1A2K3 w - - 7 31 QRBNMCAqrbnmca",
+                           "r3k2r/dddddddd/8/8/8/8/PPPPPPPP/R3K2R w KQ - 0 12 QRBNqrbn",
+                           "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn" }) {
     ASSERT_TRUE(board.parse_fen(fen));
     istringstream fields(fen);
     string skipped;
@@ -160,16 +187,18 @@ TEST_F(variant_test_fixture, fen_round_trips_all_fields) {
     EXPECT_EQ(board.to_fen(fullmove), fen);
   }
 
-  // a legacy six-field FEN gains the variant field
-  ASSERT_TRUE(board.parse_fen(Fen::start_position));
-  EXPECT_EQ(board.to_fen(1), string(Fen::start_position) + " -");
-
-  // field 8 lists only the variant side's pawns: a classic side's are dropped, and a
-  // variant side without field 8 writes "-"
-  ASSERT_TRUE(board.parse_fen("rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v a7b7c7d7e7a2b2"));
-  EXPECT_EQ(board.to_fen(1), "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v a7b7c7d7e7");
-  ASSERT_TRUE(board.parse_fen("rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v"));
-  EXPECT_EQ(board.to_fen(1), "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v -");
+  // the first form is read and written in the second
+  struct Case { const char* first; string_view second; };
+  for(const Case c : { Case{ "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 -", Fen::start_position },
+                       Case{ "4k3/2m5/8/8/8/2P1P3/8/1A2K3 w - - 7 1 Vv c3", "4k3/2m5/8/8/8/2D1P3/8/1A2K3 w - - 7 1 QRBNMCAqrbnmca" },
+                       // field 8 lists only the variant side's pawns: a classic side's go by rank
+                       Case{ "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v a7b7c7d7e7a2b2",
+                             "rnbqkanr/ddddd3/8/8/8/8/DDDDDDDD/RNBQKBNR w KQ - 0 1 QRBNqrbnmca" },
+                       Case{ "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v",
+                             "rnbqkanr/ppppp3/8/8/8/8/DDDDDDDD/RNBQKBNR w KQ - 0 1 QRBNqrbnmca" } }) {
+    ASSERT_TRUE(board.parse_fen(c.first)) << c.first;
+    EXPECT_EQ(board.to_fen(1), c.second) << c.first;
+  }
 }
 
 TEST_F(variant_test_fixture, incremental_hash_matches_a_fresh_hash) {
@@ -191,10 +220,9 @@ TEST_F(variant_test_fixture, custom_positions_are_reproducible_and_valid) {
     ASSERT_TRUE(generate_custom_position(other, static_cast<int>(seed % 2), seed));
     const string fen = custom_position_fen(board);
     EXPECT_EQ(fen, custom_position_fen(other));
-    // field 8 lists every pawn: none of them has moved
-    const string pawns = fen.substr(fen.rfind(' ') + 1);
-    EXPECT_TRUE(fen.ends_with(" - - 0 1 Vv " + pawns)) << fen;
-    EXPECT_EQ(static_cast<int>(pawns.size()), 2 * count_bits(board.state.bitboards[P] | board.state.bitboards[p])) << fen;
+    // every pawn is D / d: none of them has moved; every army holds a compound piece
+    EXPECT_TRUE(fen.ends_with(" - - 0 1 QRBNMCAqrbnmca")) << fen;
+    EXPECT_EQ(fen.substr(0, fen.find(' ')).find_first_of("Pp"), string::npos) << fen;
     EXPECT_EQ(board.state.pawn_unmoved, board.state.bitboards[P] | board.state.bitboards[p]) << fen;
     EXPECT_EQ(count_bits(board.state.bitboards[K]), 1);
     EXPECT_EQ(count_bits(board.state.bitboards[k]), 1);
@@ -242,7 +270,7 @@ TEST_F(ffi_test_fixture, plays_moves_and_reports_the_fen) {
   EXPECT_EQ(mah_apply_move("e2e4"), 1);
   EXPECT_EQ(mah_apply_move("e2e4"), 0);
   ASSERT_EQ(mah_get_fen(fen, sizeof(fen), 1), 1);
-  EXPECT_STREQ(fen, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 -");
+  EXPECT_STREQ(fen, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
   EXPECT_EQ(mah_get_fen(fen, 10, 1), 0);
 }
 
@@ -253,7 +281,7 @@ TEST_F(ffi_test_fixture, rejects_positions_without_both_kings) {
   // the start position is left behind
   char fen[160]{ };
   ASSERT_EQ(mah_get_fen(fen, sizeof(fen), 1), 1);
-  EXPECT_EQ(string(fen), string(Fen::start_position) + " -");
+  EXPECT_EQ(string(fen), string(Fen::start_position));
 }
 
 TEST_F(ffi_test_fixture, classifies_terminal_positions) {

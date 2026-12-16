@@ -26,13 +26,12 @@ struct BoardState {
   // board-wide rules for the draw clocks (fifty-move rule, insufficient material);
   // off as soon as compound pieces are on the board
   bool standard_rules{ true };
-  // Per-side rules in a mixed game, indexed by colour: variant rules allow compound
-  // promotions (A/C/M) and pawn double steps from any rank, and forbid castling.
-  // Carried by the optional 7th FEN field.
-  std::array<bool, 2> side_variant{ };
-  // Squares of the variant sides' pawns that have never moved (FEN field 8): the only
-  // source of a variant pawn's double step, since a custom army's pawns may start off
-  // rank 2/7. A classic side's pawns are never listed; their rank is their history.
+  // Per side, indexed by colour: whether its pawns may also promote to the compound
+  // pieces (A/C/M). Carried by the promotion list in FEN field 7.
+  std::array<bool, 2> compound_promotion{ };
+  // Squares of the pawns, of either side, that have never moved: the only source of a
+  // pawn's double step, since an army's pawns may start on any rank of its half. A
+  // classic army's pawns are those on its home rank (FEN: D / d).
   u64 pawn_unmoved{ };
   u64 hash_key{ };
 
@@ -41,9 +40,9 @@ struct BoardState {
     return side == other.side && castle == other.castle && en_passant == other.en_passant && bitboards == other.bitboards;
   }
 
-  // the pawns that field 8 may list
-  [[nodiscard]] u64 variant_pawns() const {
-    return (side_variant[white] ? bitboards[P] : zero) | (side_variant[black] ? bitboards[p] : zero);
+  // the pawns standing on their side's home rank (rank 2 / rank 7)
+  [[nodiscard]] u64 home_rank_pawns() const {
+    return (bitboards[P] & 0x00FF000000000000ULL) | (bitboards[p] & 0x000000000000FF00ULL);
   }
 
   [[nodiscard]] bool has_compound_pieces() const {

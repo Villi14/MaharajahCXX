@@ -59,8 +59,8 @@ void add_promotions(MoveList& moves_list, const BoardState& state, const Squares
   for(const Pieces promoted : promotions)
     moves_list.add(Move::promotion_move(source, target, pawn, colored(promoted, state.side), capture));
 
-  // compound promotions exist only for a side playing variant rules
-  if(state.side_variant[state.side]) {
+  // compound promotions exist only for a side whose army started with a compound piece
+  if(state.compound_promotion[state.side]) {
     for(const Pieces promoted : compound_promotions)
       moves_list.add(Move::promotion_move(source, target, pawn, colored(promoted, state.side), capture));
   }
@@ -72,14 +72,22 @@ Squares parse_square(const string_view text) {
   return to_square((BoardGeometry::ranks - (text[1] - '0')) * BoardGeometry::ranks + (text[0] - 'a'));
 }
 
-// Field 7 in either form:
-// - "V" / "v" / "Vv" / "-": the sides playing variant rules;
-// - the promotion pieces, uppercase for White and lowercase for Black (e.g. "QRBNMCAqrbn"):
-//   a side listing Q, R, B, N plays classic rules, one listing also M, C, A plays variant
-//   rules; a side listed with no letters is classic. Other sets are not part of the game.
-optional<array<bool, 2>> parse_variant_field(const string_view field) {
+// Field 7 in either form.
+struct VariantField {
+  // the second form: a promotion list rather than V / v
+  bool promotion_list{ };
+  // first form: the sides playing variant rules; second form: the sides that list M, C, A
+  array<bool, 2> compound{ };
+};
+
+// - first form, "V" / "v" / "Vv" / "-": the sides playing the old variant rules
+//   (compound promotion, double step by field 8, no castling);
+// - second form, the promotion pieces, uppercase for White and lowercase for Black (e.g.
+//   "QRBNMCAqrbn"): a side lists Q, R, B, N, or those and M, C, A; a side listed with no
+//   letters promotes to Q, R, B, N. Other sets are not part of the game.
+optional<VariantField> parse_variant_field(const string_view field) {
   if(field.find_first_not_of("Vv-") == string_view::npos)
-    return array<bool, 2>{ field.find('V') != string_view::npos, field.find('v') != string_view::npos };
+    return VariantField{ false, { field.find('V') != string_view::npos, field.find('v') != string_view::npos } };
 
   constexpr string_view classic{ "QRBN" };
   constexpr string_view variant{ "QRBNACM" };
@@ -92,17 +100,17 @@ optional<array<bool, 2>> parse_variant_field(const string_view field) {
     side += upper;
   }
 
-  array<bool, 2> rights{ };
+  VariantField parsed{ true, { } };
   for(const Colors color : { white, black }) {
     const string& side = listed[color];
     if(side.empty() || (side.size() == classic.size() && side.find_first_not_of(classic) == string::npos))
-      rights[color] = false;
+      parsed.compound[color] = false;
     else if(side.size() == variant.size())
-      rights[color] = true;
+      parsed.compound[color] = true;
     else
       return nullopt;
   }
-  return rights;
+  return parsed;
 }
 
 } // namespace
@@ -362,10 +370,8 @@ void Board::generate_moves(MoveList& out_moves, const TypeMove type_move) const 
     const Pieces pawn = colored(P, side);
     const int forward = is_white ? -BoardGeometry::ranks : BoardGeometry::ranks;
     // rows count from the 8th rank (row 0): a pawn on row 1 (white) or 6 (black)
-    // promotes with its next step, one on row 6 (white) or 1 (black) stands on its
-    // home rank
+    // promotes with its next step
     const int promotion_row = is_white ? 1 : 6;
-    const int home_row = is_white ? 6 : 1;
     const auto row_of = [](const Squares square) { return square / BoardGeometry::files; };
     u64 bitboard = state.bitboards[pawn];
 
@@ -380,11 +386,10 @@ void Board::generate_moves(MoveList& out_moves, const TypeMove type_move) const 
         } else {
           out_moves.add(Move::quiet_move(source_square, target_square, pawn));
 
-          // Double step, once per pawn: a variant side's pawn only while field 8 lists
-          // it (its army may start on any rank of its half), a classic side's from the
-          // home rank.
+          // Double step, once per pawn: only while it has never moved (an army may
+          // start on any rank of its half; a classic army's are its home-rank pawns).
           const Squares double_target = target_square + forward;
-          const bool can_double = state.side_variant[side] ? get_bit(state.pawn_unmoved, source_square) : row_of(source_square) == home_row;
+          const bool can_double = get_bit(state.pawn_unmoved, source_square);
 
           if(can_double && double_target != no_square && !get_bit(occupancy, double_target))
             out_moves.add(Move::double_push_move(source_square, double_target, pawn));
@@ -427,8 +432,8 @@ void Board::generate_moves(MoveList& out_moves, const TypeMove type_move) const 
   for(const Pieces piece : officers)
     add_piece_moves(colored(piece, side));
 
-  // castling is not available to a side playing variant rules
-  if(!captures_only && !state.side_variant[side]) {
+  // castling: the rights alone decide (an army that may not castle has none)
+  if(!captures_only) {
     for(const CastlingMove& castling_move : castling_moves) {
       if(castling_move.side != side || !(state.castle & castling_move.right) || (occupancy & castling_move.empty))
         continue;
@@ -534,26 +539,48 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 
   parsed.standard_rules = !parsed.has_compound_pieces();
 
+  optional<VariantField> variant{ };
   if(!variant_field.empty()) {
-    const auto rights = parse_variant_field(variant_field);
-    if(!rights)
+    variant = parse_variant_field(variant_field);
+    if(!variant)
       return unexpected("invalid fen: variant rules");
-    parsed.side_variant = *rights;
-  } else {
-    // no per-side field: classic by default, variant for a side holding a compound piece
-    // or a D / d pawn
-    parsed.side_variant = { parsed.has_compound_pieces(white) || has_double_step_letter[white],
-                            parsed.has_compound_pieces(black) || has_double_step_letter[black] };
   }
 
-  // field 8 lists only the variant sides' pawns; without it no variant pawn may double-step
-  parsed.pawn_unmoved &= parsed.variant_pawns();
+  if(variant && variant->promotion_list) {
+    // second form: D / d alone gives the double step, the list alone the promotions
+    if(!pawn_field.empty())
+      return unexpected("invalid fen: unmoved pawns");
+    parsed.compound_promotion = variant->compound;
+  } else if(variant) {
+    // first form: a variant side's pawns double-step by field 8 (or D / d), a classic
+    // side's by rank; a variant side promotes to the compound pieces and never castles
+    const array<bool, 2>& side_variant = variant->compound;
+    parsed.compound_promotion = side_variant;
+    const u64 variant_pawns = (side_variant[white] ? parsed.bitboards[P] : zero) | (side_variant[black] ? parsed.bitboards[p] : zero);
+    const u64 classic_pawns = parsed.home_rank_pawns() & ~variant_pawns;
+    parsed.pawn_unmoved = (parsed.pawn_unmoved & variant_pawns) | classic_pawns;
+    if(side_variant[white])
+      parsed.castle &= ~(wk | wq);
+    if(side_variant[black])
+      parsed.castle &= ~(bk | bq);
+  } else {
+    // no field 7: a side marking its pawns D / d double-steps by them, another by rank;
+    // a side holding a compound piece promotes to the compound pieces
+    parsed.compound_promotion = { parsed.has_compound_pieces(white), parsed.has_compound_pieces(black) };
+    const u64 home = parsed.home_rank_pawns();
+    if(!has_double_step_letter[white])
+      parsed.pawn_unmoved |= home & parsed.bitboards[P];
+    if(!has_double_step_letter[black])
+      parsed.pawn_unmoved |= home & parsed.bitboards[p];
+  }
+  parsed.pawn_unmoved &= parsed.bitboards[P] | parsed.bitboards[p];
 
-  // a variant side never castles, whatever the castling field claims
-  if(parsed.side_variant[white])
-    parsed.castle &= ~(wk | wq);
-  if(parsed.side_variant[black])
-    parsed.castle &= ~(bk | bq);
+  // a castling right needs its king and rook on their start squares
+  for(const CastlingMove& castling_move : castling_moves) {
+    if(!get_bit(parsed.bitboards[colored(K, castling_move.side)], castling_move.king_from) ||
+       !get_bit(parsed.bitboards[colored(R, castling_move.side)], castling_move.rook_from))
+      parsed.castle &= ~castling_move.right;
+  }
 
   state = parsed;
   update_occupancies();
@@ -566,12 +593,18 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 }
 
 string Board::to_fen(int fullmove_number) const {
+  // Ordinary chess in six fields: no compound piece or promotion, and exactly the pawns
+  // on the home ranks unmoved. Anything else in H. G. Muller's form: D / d for every pawn
+  // that may still double-step and the promotion list of both sides in field 7.
+  const bool muller_form = state.compound_promotion[white] || state.compound_promotion[black] || state.has_compound_pieces() ||
+                           state.pawn_unmoved != state.home_rank_pawns();
   string fen;
 
   for(int rank{ }; rank < BoardGeometry::ranks; ++rank) {
     int empty{ };
     for(int file{ }; file < BoardGeometry::files; ++file) {
-      const Pieces found = state.piece_on(to_square(rank * BoardGeometry::ranks + file));
+      const Squares square = to_square(rank * BoardGeometry::ranks + file);
+      const Pieces found = state.piece_on(square);
 
       if(found == no_pieces) {
         ++empty;
@@ -582,7 +615,10 @@ string Board::to_fen(int fullmove_number) const {
         fen += to_string(empty);
         empty = 0;
       }
-      fen += Fen::piece_chars[found];
+      if(muller_form && (found == P || found == p) && get_bit(state.pawn_unmoved, square))
+        fen += found == P ? 'D' : 'd';
+      else
+        fen += Fen::piece_chars[found];
     }
 
     if(empty > 0)
@@ -611,23 +647,12 @@ string Board::to_fen(int fullmove_number) const {
 
   if(fullmove_number < 1)
     fullmove_number = 1;
-  fen += ' ' + to_string(state.halfmove) + ' ' + to_string(fullmove_number) + ' ';
+  fen += ' ' + to_string(state.halfmove) + ' ' + to_string(fullmove_number);
 
-  if(state.side_variant[white])
-    fen += 'V';
-  if(state.side_variant[black])
-    fen += 'v';
-  if(!state.side_variant[white] && !state.side_variant[black])
-    fen += '-';
-
-  // field 8 with a variant side only, listing its pawns; squares whose pawn is gone are dropped
-  if(state.side_variant[white] || state.side_variant[black]) {
-    u64 unmoved_pawns = state.pawn_unmoved & state.variant_pawns();
+  if(muller_form) {
     fen += ' ';
-    if(!unmoved_pawns)
-      fen += '-';
-    while(unmoved_pawns)
-      fen += Notation::square_to_coordinates[pop_ls1b(unmoved_pawns)];
+    fen += state.compound_promotion[white] ? "QRBNMCA" : "QRBN";
+    fen += state.compound_promotion[black] ? "qrbnmca" : "qrbn";
   }
 
   return fen;

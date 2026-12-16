@@ -34,11 +34,11 @@ bool generate_custom_position(Board& board, int side_to_move, unsigned int seed)
 //          wall army or a wide / players' army, a third each.
 // Variant armies are placed by the players' rule: ranks filled from the home rank out.
 // The side to move is random. Returns false if no valid position was found; on success
-// board.to_fen() is the start FEN, per-side rules and unmoved pawns included.
+// board.to_fen() is the start FEN, promotion lists and unmoved pawns included.
 enum class TrainingStart { wide, mixed, wall, any };
 bool generate_training_position(Board& board, TrainingStart start, unsigned int seed);
 
-// FEN of a generated custom position ("... - - 0 1 Vv" and the unmoved pawns).
+// FEN of a generated custom position (D / d pawns and the promotion lists in field 7).
 [[nodiscard]] std::string custom_position_fen(const Board& board);
 
 } // namespace maharajah

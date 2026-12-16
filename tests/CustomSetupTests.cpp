@@ -56,8 +56,9 @@ TEST(custom_setup_test, generated_armies_spend_the_budget_with_a_pawn_wall_and_a
 
 namespace {
 
+// a custom army never castles; the orthodox army starts with both rights
 bool is_variant_army(const Board& board, const Colors side) {
-  return board.state.side_variant[side];
+  return !(board.state.castle & (side == white ? (wk | wq) : (bk | bq)));
 }
 
 // every piece of `side` stands on its own half (white ranks 1-4, black ranks 5-8)
@@ -150,8 +151,10 @@ TEST(custom_setup_test, mixed_training_starts_put_the_orthodox_army_against_a_va
     EXPECT_TRUE(army_on_own_half(board, variant));
     // only the orthodox side castles, both ways
     EXPECT_EQ(reparsed.state.castle, orthodox == white ? (wk | wq) : (bk | bq));
-    // only the variant side's pawns are listed as unmoved
-    EXPECT_EQ(reparsed.state.pawn_unmoved, board.state.bitboards[variant == white ? P : p]);
+    // every pawn is unmoved; the variant army promotes to M, C, A only if it holds one
+    EXPECT_EQ(reparsed.state.pawn_unmoved, board.state.bitboards[P] | board.state.bitboards[p]);
+    EXPECT_FALSE(reparsed.state.compound_promotion[orthodox]);
+    EXPECT_EQ(reparsed.state.compound_promotion[variant], board.state.has_compound_pieces(variant));
   }
 
   EXPECT_GE(orthodox_white, 60);

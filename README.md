@@ -29,20 +29,20 @@ The compound pieces:
 - `C` / `c` — Chancellor (rook + knight)
 - `M` / `m` — Amazon / "Maharajah" (queen + knight)
 
-Variant rules are decided per side: a variant side may promote to A/C/M, double-step each
-pawn once from its start square, and never castles. FEN takes two optional extra fields:
+Rules are decided per side, and the FEN carries them in H. G. Muller's form (since 2.0.0):
 
-- field 7 — variant rights: `V` for White, `v` for Black, `-` for neither. Without it,
-  a side is classic unless it holds a compound piece.
-- field 8 — the variant side's pawns that have never moved (e.g. `c3e3`, or `-`). It is
-  the only source of a variant pawn's double step: with `-` or without the field none may
-  double-step. A classic side's pawns are never listed and double-step from rank 2 / 7.
+- `D` / `d` in the placement — a pawn that has never moved and so may still double-step,
+  from whatever rank its army started on. A plain `P` / `p` may not.
+- field 7 — the promotion pieces of both sides, uppercase for White, e.g. `QRBNMCAqrbn`.
+  A side listing `QRBNMCA` may promote to A/C/M; a free-placement army does so only if it
+  started with at least one of them.
+- castling — only the castling field decides (a free-placement army has no rights).
 
-For now both FEN forms work. To share one FEN with H. G. Muller's programs, the engine also
-reads a second form, proposed by him (it still writes the one above): `D` / `d` in the
-placement for a pawn that may still double-step (like a field 8 square; without field 7 it
-makes its side variant), and field 7 as the promotion pieces, e.g. `QRBNMCAqrbn` (a side
-listing `QRBN` is classic, one listing `QRBNMCA` is variant).
+Ordinary chess is written in the usual six fields. Without field 7 a side with `D` / `d`
+double-steps by them and a side without by rank 2 / 7; a side promotes to A/C/M if it holds
+one of them. The 1.x form is still read: field 7 `V` / `v` / `-` (the sides playing
+variant rules: A/C/M promotion, no castling) and field 8 (those sides' unmoved pawns,
+e.g. `c3e3`).
 
 Search: iterative deepening PVS with aspiration windows, a lockless transposition table
 shared by Lazy SMP threads, null-move pruning (only with at least two pieces besides king
@@ -179,16 +179,15 @@ answers `isready` without stopping, and keeps any other command until it is over
 
 The engine also speaks xboard / CECP version 2 (WinBoard, XBoard, Cute Chess, Akhara): the
 command `xboard` switches to it for the rest of the session. Features: `ping`, `setboard`
-(the engine's FEN, compound pieces and fields 7-8 included), `usermove`, `time`, `analyze`,
+(the engine's FEN, compound pieces, `D`/`d` and the promotion list included), `usermove`, `time`, `analyze`,
 `memory` (the hash in MB), `smp` (`cores`), `variants="normal,maharajahd"`, moves in coordinate notation,
 and the options `Skill Level`, `UseNNUE`, `EvalFile` and `Seed`. It handles `new`, `force`,
 `go`, `playother`, `level`, `st`, `sd`, `time`/`otim`, `?` (move now), `undo`/`remove`,
 `result`, `post`/`nopost` and `analyze`/`exit`. Thinking lines give mates as 100000 + moves;
 with no legal move on its turn the engine sends the result (`1-0 {White mates}`,
-`1/2-1/2 {Stalemate}`) instead of a move. `variant maharajahd` is the same game with `setboard` in H. G. Muller's
-notation: an unmoved pawn is `D`/`d`, and the promotion pieces follow the move number
-(`QRBNMCAqrbn`). A side listing only Q, R, B, N plays orthodox chess, so its `D`/`d` must stand
-on its home rank; other mixes are refused with `tellusererror`.
+`1/2-1/2 {Stalemate}`) instead of a move. `variant maharajahd` names the game for GUIs that
+use H. G. Muller's notation, which is the engine's own FEN: every mix of `D`/`d` and promotion
+lists is played as written.
 
 ## C interface
 

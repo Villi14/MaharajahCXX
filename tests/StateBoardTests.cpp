@@ -12,8 +12,8 @@ TEST(board_state_test, default_state_is_an_empty_standard_board) {
   EXPECT_EQ(state.castle, 0);
   EXPECT_EQ(state.halfmove, 0);
   EXPECT_TRUE(state.standard_rules);
-  EXPECT_FALSE(state.side_variant[white]);
-  EXPECT_FALSE(state.side_variant[black]);
+  EXPECT_FALSE(state.compound_promotion[white]);
+  EXPECT_FALSE(state.compound_promotion[black]);
   EXPECT_EQ(state.pawn_unmoved, zero);
   EXPECT_EQ(state.hash_key, zero);
   for(const u64 bitboard : state.bitboards)

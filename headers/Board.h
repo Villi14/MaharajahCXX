@@ -73,13 +73,15 @@ struct Board {
   // true when the side to move has at least one legal move
   [[nodiscard]] bool has_legal_move();
 
-  // Loads a FEN with the optional 7th (per-side variant rights: 'V' white, 'v' black,
-  // '-' none) and 8th (unmoved pawn squares, e.g. "e2d7" or '-') fields.
+  // Loads a FEN. Pawns that may still double-step may be written D / d, and field 7 may
+  // carry the promotion list (H. G. Muller's form, "QRBNMCAqrbn"). The older form is
+  // read too: field 7 'V' / 'v' / '-' (sides playing variant rules) and field 8
+  // (unmoved pawn squares of the variant sides, e.g. "e3d6" or '-').
   // A malformed FEN leaves the board untouched; the error says what is wrong with it
   // ("invalid fen: castling rights").
   std::expected<void, std::string_view> parse_fen(std::string_view fen);
-  // Serializes the position; field 7 is always written, field 8 only when the
-  // position carries per-pawn state.
+  // Serializes the position: six fields for ordinary chess, otherwise D / d for the
+  // unmoved pawns and the promotion list of both sides in field 7.
   [[nodiscard]] std::string to_fen(int fullmove_number = 1) const;
   // Parses a move in coordinate notation ("e2e4", "e7e8q"); returns 0 if it matches
   // no pseudo-legal move. Anything after the first whitespace is ignored.

@@ -339,7 +339,8 @@ TEST(scores_test, mate_in_moves_counts_moves_for_both_sides) {
 TEST_F(search_test_fixture, uci_position_fen_with_moves_keeps_the_fen_fields) {
   // the moves list must not be read as the optional variant / unmoved-pawn FEN fields
   (void)run_uci(game, "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 moves e2e4 e7e5\nquit\n");
-  EXPECT_EQ(board().state.pawn_unmoved, zero);
+  EXPECT_EQ(board().state.pawn_unmoved, board().state.home_rank_pawns());
+  EXPECT_EQ(count_bits(board().state.pawn_unmoved), 14);
   EXPECT_EQ(board().repetition_index, 2);
   EXPECT_NE(game.parse_move("d2d4"), 0);
 }
