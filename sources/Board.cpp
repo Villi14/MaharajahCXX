@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <initializer_list>
 #include <optional>
 #include <sstream>
 
@@ -25,35 +24,26 @@ constexpr array<Pieces, 7> officers{ N, B, R, Q, A, C, M };
 constexpr array<Pieces, 4> promotions{ Q, R, B, N };
 constexpr array<Pieces, 3> compound_promotions{ A, C, M };
 
-constexpr u64 squares_mask(const initializer_list<Squares> squares) {
+// Castling rights, indexed like CastlingSetup::paths.
+constexpr array<Castling, 4> castling_rights{ wk, wq, bk, bq };
+
+constexpr Colors castling_side(const int right_index) {
+  return right_index < 2 ? white : black;
+}
+
+constexpr int file_of(const Squares square) {
+  return square % BoardGeometry::files;
+}
+
+// the squares from `from` to `to`, both included, on one rank
+u64 rank_span(const Squares from, const Squares to) {
+  const int low = min(from, to);
+  const int high = max(from, to);
   u64 mask{ };
-  for(const Squares square : squares)
+  for(int square{ low }; square <= high; ++square)
     mask |= one << square;
   return mask;
 }
-
-// One castling move: the right it needs, the king's and the rook's moves, the squares
-// that must be empty and the squares the king starts on, passes and lands on, none of
-// which may be attacked.
-struct CastlingMove {
-  Castling right;
-  Colors side;
-  Squares king_from;
-  Squares king_to;
-  Squares rook_from;
-  Squares rook_to;
-  u64 empty;
-  array<Squares, 3> king_path;
-};
-
-// white kingside, white queenside, black kingside, black queenside: the order the
-// moves are generated in
-constexpr array<CastlingMove, 4> castling_moves{ {
-    { wk, white, e1, g1, h1, f1, squares_mask({ f1, g1 }), { e1, f1, g1 } },
-    { wq, white, e1, c1, a1, d1, squares_mask({ d1, c1, b1 }), { e1, d1, c1 } },
-    { bk, black, e8, g8, h8, f8, squares_mask({ f8, g8 }), { e8, f8, g8 } },
-    { bq, black, e8, c8, a8, d8, squares_mask({ d8, c8, b8 }), { e8, d8, c8 } },
-} };
 
 void add_promotions(MoveList& moves_list, const BoardState& state, const Squares source, const Squares target, const Pieces pawn, const bool capture) {
   for(const Pieces promoted : promotions)
@@ -114,6 +104,44 @@ optional<VariantField> parse_variant_field(const string_view field) {
 }
 
 } // namespace
+
+CastlingPath CastlingSetup::path(const Squares king_from, const Squares rook_from) {
+  const bool kingside = file_of(rook_from) > file_of(king_from);
+  const int home = king_from - file_of(king_from);
+  CastlingPath path{ };
+  path.king_from = king_from;
+  path.rook_from = rook_from;
+  path.king_to = to_square(home + (kingside ? 6 : 2));
+  path.rook_to = to_square(home + (kingside ? 5 : 3));
+  const u64 king_and_rook = (one << king_from) | (one << rook_from);
+  path.empty = (rank_span(king_from, path.king_to) | rank_span(rook_from, path.rook_to)) & ~king_and_rook;
+  path.king_path = rank_span(king_from, path.king_to);
+  return path;
+}
+
+void CastlingSetup::set(const int right_index, const CastlingPath& castling_path) {
+  // an empty path (no_square) takes the right's path away
+  paths[right_index] = castling_path;
+  rights_kept.fill(wk | wq | bk | bq);
+  for(int index{ }; index < 4; ++index) {
+    const CastlingPath& each = paths[index];
+    if(each.king_from == no_square)
+      continue;
+    // the king's move ends both rights of its side, a rook's move (or capture) its own
+    const int side_rights = castling_side(index) == white ? (wk | wq) : (bk | bq);
+    rights_kept[each.king_from] &= ~side_rights;
+    rights_kept[each.rook_from] &= ~castling_rights[index];
+  }
+}
+
+CastlingSetup CastlingSetup::orthodox() {
+  CastlingSetup setup{ };
+  setup.set(0, path(e1, h1));
+  setup.set(1, path(e1, a1));
+  setup.set(2, path(e8, h8));
+  setup.set(3, path(e8, a8));
+  return setup;
+}
 
 int Board::repetition_count() const {
   int count = 1;
@@ -222,7 +250,7 @@ bool Board::make_move(const int move, const TypeMove type_move) {
   const bool capture = Move::get_move_capture(move);
   const bool double_push = Move::get_move_double(move);
   const bool en_passant = Move::get_move_enpassant(move);
-  const bool castling = Move::get_move_castling(move);
+  const bool is_castling = Move::get_move_castling(move);
   const Colors side = state.side;
   const Colors enemy = opponent(side);
 
@@ -232,13 +260,34 @@ bool Board::make_move(const int move, const TypeMove type_move) {
   else
     ++state.halfmove;
 
-  // move piece
-  pop_bit(state.bitboards[piece], source_square);
-  set_bit(state.bitboards[piece], target_square);
-  pop_bit(state.occupancies[side], source_square);
-  set_bit(state.occupancies[side], target_square);
-  state.hash_key ^= keys.piece[piece][source_square];
-  state.hash_key ^= keys.piece[piece][target_square];
+  // castling: the king and its rook (on the target square) both leave, then land on
+  // their castled squares, which may be each other's start squares (Chess960)
+  if(is_castling) {
+    const Pieces rook = colored(R, side);
+    for(const CastlingPath& path : castling.paths) {
+      if(path.king_from != source_square || path.rook_from != target_square)
+        continue;
+
+      pop_bit(state.bitboards[piece], source_square);
+      pop_bit(state.bitboards[rook], target_square);
+      pop_bit(state.occupancies[side], source_square);
+      pop_bit(state.occupancies[side], target_square);
+      set_bit(state.bitboards[piece], path.king_to);
+      set_bit(state.bitboards[rook], path.rook_to);
+      set_bit(state.occupancies[side], path.king_to);
+      set_bit(state.occupancies[side], path.rook_to);
+      state.hash_key ^= keys.piece[piece][source_square] ^ keys.piece[piece][path.king_to];
+      state.hash_key ^= keys.piece[rook][target_square] ^ keys.piece[rook][path.rook_to];
+      break;
+    }
+  } else {
+    pop_bit(state.bitboards[piece], source_square);
+    set_bit(state.bitboards[piece], target_square);
+    pop_bit(state.occupancies[side], source_square);
+    set_bit(state.occupancies[side], target_square);
+    state.hash_key ^= keys.piece[piece][source_square];
+    state.hash_key ^= keys.piece[piece][target_square];
+  }
 
   // the mover leaves its square, and an unmoved pawn on the target square is captured
   pop_bit(state.pawn_unmoved, source_square);
@@ -290,27 +339,10 @@ bool Board::make_move(const int move, const TypeMove type_move) {
     state.hash_key ^= keys.en_passant[state.en_passant];
   }
 
-  // handle castling: the king has moved, now the rook
-  if(castling) {
-    for(const CastlingMove& castling_move : castling_moves) {
-      if(castling_move.king_to != target_square)
-        continue;
-
-      const Pieces rook = colored(R, side);
-      pop_bit(state.bitboards[rook], castling_move.rook_from);
-      set_bit(state.bitboards[rook], castling_move.rook_to);
-      pop_bit(state.occupancies[side], castling_move.rook_from);
-      set_bit(state.occupancies[side], castling_move.rook_to);
-      state.hash_key ^= keys.piece[rook][castling_move.rook_from];
-      state.hash_key ^= keys.piece[rook][castling_move.rook_to];
-      break;
-    }
-  }
-
   // update castling rights
   state.hash_key ^= keys.castle[state.castle];
-  state.castle &= CastlingRules::rights[source_square];
-  state.castle &= CastlingRules::rights[target_square];
+  state.castle &= castling.rights_kept[source_square];
+  state.castle &= castling.rights_kept[target_square];
   state.hash_key ^= keys.castle[state.castle];
 
   state.occupancies[both] = state.occupancies[white] | state.occupancies[black];
@@ -432,15 +464,19 @@ void Board::generate_moves(MoveList& out_moves, const TypeMove type_move) const 
   for(const Pieces piece : officers)
     add_piece_moves(colored(piece, side));
 
-  // castling: the rights alone decide (an army that may not castle has none)
+  // castling: the rights alone decide (an army that may not castle has none); the
+  // squares the king starts on, passes and lands on may not be attacked
   if(!captures_only) {
-    for(const CastlingMove& castling_move : castling_moves) {
-      if(castling_move.side != side || !(state.castle & castling_move.right) || (occupancy & castling_move.empty))
+    for(int index{ }; index < 4; ++index) {
+      const CastlingPath& path = castling.paths[index];
+      if(castling_side(index) != side || !(state.castle & castling_rights[index]) || (occupancy & path.empty))
         continue;
 
-      const bool path_attacked = ranges::any_of(castling_move.king_path, [&](const Squares square) { return is_square_attacked(square, opponent(side)); });
+      bool path_attacked{ };
+      for(u64 squares = path.king_path; squares && !path_attacked;)
+        path_attacked = is_square_attacked(pop_ls1b(squares), opponent(side));
       if(!path_attacked)
-        out_moves.add(Move::castling_move(castling_move.king_from, castling_move.king_to, colored(K, side)));
+        out_moves.add(Move::castling_move(path.king_from, path.rook_from, colored(K, side)));
     }
   }
 
@@ -496,24 +532,49 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
   else
     return unexpected("invalid fen: side to move");
 
+  // castling: K / Q / k / q take the outermost rook on that side of the king, a file
+  // letter (A-H / a-h) the rook on that file; a right without its king and rook on the
+  // home rank is dropped
+  CastlingSetup parsed_castling = CastlingSetup::orthodox();
   if(castle_field != "-") {
+    array<bool, 2> side_listed{ };
     for(const char ch : castle_field) {
-      switch(ch) {
-      case 'K':
-        parsed.castle |= wk;
-        break;
-      case 'Q':
-        parsed.castle |= wq;
-        break;
-      case 'k':
-        parsed.castle |= bk;
-        break;
-      case 'q':
-        parsed.castle |= bq;
-        break;
-      default:
+      const bool upper = ch >= 'A' && ch <= 'Z';
+      const char letter = static_cast<char>(upper ? ch : ch - 'a' + 'A');
+      if(letter != 'K' && letter != 'Q' && (letter < 'A' || letter > 'H'))
         return unexpected("invalid fen: castling rights");
+
+      const Colors color = upper ? white : black;
+      const int home = color == white ? a1 : a8;
+      const u64 kings = parsed.bitboards[colored(K, color)] & rank_span(to_square(home), to_square(home + 7));
+      if(!kings)
+        continue;
+      const Squares king_square = get_ls1b_index(kings);
+      const int king_file = file_of(king_square);
+      const u64 rooks = parsed.bitboards[colored(R, color)];
+
+      int rook_file{ -1 };
+      if(letter == 'K') {
+        for(int file{ 7 }; file > king_file && rook_file < 0; --file)
+          rook_file = get_bit(rooks, to_square(home + file)) ? file : -1;
+      } else if(letter == 'Q') {
+        for(int file{ }; file < king_file && rook_file < 0; ++file)
+          rook_file = get_bit(rooks, to_square(home + file)) ? file : -1;
+      } else if(letter - 'A' != king_file && get_bit(rooks, to_square(home + letter - 'A'))) {
+        rook_file = letter - 'A';
       }
+      if(rook_file < 0)
+        continue;
+
+      // the first right named for a side replaces that side's orthodox paths
+      if(!side_listed[color]) {
+        side_listed[color] = true;
+        parsed_castling.set(color * 2, CastlingPath{ });
+        parsed_castling.set(color * 2 + 1, CastlingPath{ });
+      }
+      const int index = color * 2 + (rook_file > king_file ? 0 : 1);
+      parsed_castling.set(index, CastlingSetup::path(king_square, to_square(home + rook_file)));
+      parsed.castle |= castling_rights[index];
     }
   }
 
@@ -575,14 +636,8 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
   }
   parsed.pawn_unmoved &= parsed.bitboards[P] | parsed.bitboards[p];
 
-  // a castling right needs its king and rook on their start squares
-  for(const CastlingMove& castling_move : castling_moves) {
-    if(!get_bit(parsed.bitboards[colored(K, castling_move.side)], castling_move.king_from) ||
-       !get_bit(parsed.bitboards[colored(R, castling_move.side)], castling_move.rook_from))
-      parsed.castle &= ~castling_move.right;
-  }
-
   state = parsed;
+  castling = parsed_castling;
   update_occupancies();
   state.hash_key = generate_hash_key(state);
 
@@ -632,14 +687,17 @@ string Board::to_fen(int fullmove_number) const {
   if(state.castle == 0) {
     fen += '-';
   } else {
-    if(state.castle & wk)
-      fen += 'K';
-    if(state.castle & wq)
-      fen += 'Q';
-    if(state.castle & bk)
-      fen += 'k';
-    if(state.castle & bq)
-      fen += 'q';
+    // K Q k q for the orthodox king and rook squares, otherwise the rook's file
+    constexpr array<Squares, 4> orthodox_rooks{ h1, a1, h8, a8 };
+    for(int index{ }; index < 4; ++index) {
+      if(!(state.castle & castling_rights[index]))
+        continue;
+      const CastlingPath& path = castling.paths[index];
+      const bool white_right = castling_side(index) == white;
+      const bool orthodox = file_of(path.king_from) == file_of(e1) && path.rook_from == orthodox_rooks[index];
+      const char letter = orthodox ? (index % 2 == 0 ? 'K' : 'Q') : static_cast<char>('A' + file_of(path.rook_from));
+      fen += white_right ? letter : static_cast<char>(letter - 'A' + 'a');
+    }
   }
 
   fen += ' ';
@@ -672,7 +730,15 @@ int Board::parse_move(string_view move_string) const {
   generate_moves(move_list);
 
   for(const int move : move_list) {
-    if(source_square != Move::get_move_source(move) || target_square != Move::get_move_target(move))
+    if(source_square != Move::get_move_source(move))
+      continue;
+    // castling: the king onto its rook, or the orthodox king's two-square move
+    if(Move::get_move_castling(move)) {
+      if(move_string.size() == 4 && (target_square == Move::get_move_target(move) || move_to_string(move) == move_string))
+        return move;
+      continue;
+    }
+    if(target_square != Move::get_move_target(move))
       continue;
 
     if(Move::is_promotion(move)) {
@@ -691,7 +757,13 @@ int Board::parse_move(string_view move_string) const {
 }
 
 string Board::move_to_string(const int move) {
-  string text = string(Notation::square_to_coordinates[Move::get_move_source(move)]) + Notation::square_to_coordinates[Move::get_move_target(move)];
+  const Squares source = Move::get_move_source(move);
+  Squares target = Move::get_move_target(move);
+  // orthodox castling (king e1 / e8, rook in the corner) as the king's two-square move
+  if(Move::get_move_castling(move) && !chess960_notation && (source == e1 || source == e8) &&
+     (file_of(target) == 0 || file_of(target) == 7))
+    target = to_square(target + (file_of(target) == 0 ? 2 : -1));
+  string text = string(Notation::square_to_coordinates[source]) + Notation::square_to_coordinates[target];
   if(Move::is_promotion(move))
     text += Notation::promoted_pieces[Move::get_move_promoted(move)];
   return text;

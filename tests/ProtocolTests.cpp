@@ -153,10 +153,10 @@ TEST_F(protocol_test, uci_answers_id_options_and_uciok) {
   const string out = run(game, "uci\nquit\n");
   EXPECT_EQ(count_prefix(out, "id name Maharajah "), 1);
   EXPECT_EQ(count_prefix(out, "id author "), 1);
-  for(const string option : { "Hash", "Skill Level", "Threads", "EvalFile", "UseNNUE", "Seed" })
+  for(const string option : { "Hash", "Skill Level", "Threads", "EvalFile", "UseNNUE", "Seed", "UCI_Chess960" })
     EXPECT_EQ(count_prefix(out, "option name " + option + " type "), 1) << option;
   EXPECT_TRUE(has_line(out, "uciok"));
-  EXPECT_GT(line_index(out, "uciok"), line_index(out, "option name Seed"));
+  EXPECT_GT(line_index(out, "uciok"), line_index(out, "option name UCI_Chess960"));
 }
 
 TEST_F(protocol_test, uci_isready_answers_readyok) {
@@ -250,6 +250,18 @@ TEST_F(protocol_test, uci_setoption_threads) {
   EXPECT_EQ(engine().threads, 4);
   (void)run(game, "setoption name Threads value 1000\nquit\n");
   EXPECT_EQ(engine().threads, Engine::max_threads);
+}
+
+// Chess960: a Shredder-FEN position, castling as the king onto its rook ("g1h1": the
+// king is already on g1, only the rook moves)
+TEST_F(protocol_test, uci_chess960_position_and_castling) {
+  (void)run(game, "setoption name UCI_Chess960 value true\n"
+                               "position fen 4k3/8/8/8/8/8/8/R5KR w HA - 0 1 moves g1h1\n"
+                               "quit\n");
+  EXPECT_TRUE(Board::chess960_notation);
+  EXPECT_EQ(fen(), "4k3/8/8/8/8/8/8/R4RK1 b - - 1 1");
+  (void)run(game, "setoption name UCI_Chess960 value false\nquit\n");
+  EXPECT_FALSE(Board::chess960_notation);
 }
 
 TEST_F(protocol_test, uci_setoption_evalfile) {

@@ -82,7 +82,8 @@ struct Move {
     return encode_move({ .source = source, .target = target, .piece = pawn, .capture = true, .enpassant = true });
   }
 
-  // the king's move; make_move moves the rook
+  // castling, stored as the king's square and its rook's square (Chess960 style);
+  // make_move puts both on their castled squares
   static int castling_move(const Squares source, const Squares target, const Pieces king) {
     return encode_move({ .source = source, .target = target, .piece = king, .castling = true });
   }

@@ -437,6 +437,7 @@ void Game::print_uci_info() {
   cout << "option name EvalFile type string default <empty>\n";
   cout << "option name UseNNUE type check default true\n";
   cout << "option name Seed type spin default 0 min 0 max 4294967295\n";
+  cout << "option name UCI_Chess960 type check default false\n";
   cout << "uciok\n" << flush;
 }
 
@@ -519,6 +520,10 @@ bool Game::set_option(const string_view name, const string_view value) {
   } else if(name == "UseNNUE") {
     // "false" (xboard: "0") switches to the classic evaluation
     engine_.eval_config.eval_mode = value == "false" || value == "0" ? EvalMode::classic : EvalMode::nnue;
+  } else if(name == "UCI_Chess960") {
+    // castling written as the king onto its rook also for the orthodox squares; the
+    // castling field is read in either form whatever this says
+    Board::chess960_notation = value == "true" || value == "1";
   } else if(name == "Seed") {
     // a nonzero seed makes the weaker skill levels repeat the same games; 0 keeps the
     // system-random seed the engine started with

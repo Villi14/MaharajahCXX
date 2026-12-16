@@ -1,6 +1,7 @@
 #include "../headers/Bitboard.h"
 #include "../headers/CustomSetup.h"
 #include "../headers/Engine.h"
+#include "../headers/Move.h"
 #include "../headers/Zobrist.h"
 #include "../headers/ffi/maharajah_ffi.h"
 #include "TestNetwork.h"
@@ -68,12 +69,66 @@ TEST_F(variant_test_fixture, fen_without_field_seven_derives_promotion_from_comp
   EXPECT_EQ(board.state.castle, wk | wq | bk | bq);
 }
 
-// a castling right needs its king and rook on their start squares
-TEST_F(variant_test_fixture, fen_drops_castling_rights_without_king_and_rook) {
+// K / Q take the outermost rook on that side of a king on any file (X-FEN); a right
+// without its rook is dropped; a right off the orthodox squares is written as the
+// rook's file (Shredder-FEN)
+TEST_F(variant_test_fixture, fen_castling_rights_for_a_king_on_any_file) {
   ASSERT_TRUE(board.parse_fen("r3k3/8/8/8/8/8/8/R4K1R w KQkq - 0 1"));
-  EXPECT_EQ(board.state.castle, bq);
-  EXPECT_FALSE(has_move(board, "f1h1"));
-  EXPECT_EQ(board.to_fen(1), "r3k3/8/8/8/8/8/8/R4K1R w q - 0 1");
+  EXPECT_EQ(board.state.castle, wk | wq | bq);
+  EXPECT_TRUE(has_move(board, "f1h1"));
+  EXPECT_TRUE(has_move(board, "f1a1"));
+  EXPECT_EQ(board.to_fen(1), "r3k3/8/8/8/8/8/8/R4K1R w HAq - 0 1");
+
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/8/8/4K3 w KQkq - 0 1"));
+  EXPECT_EQ(board.state.castle, 0);
+  EXPECT_EQ(board.to_fen(1), "4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+
+  // a file letter names the rook; an inner rook is not the outermost one
+  ASSERT_TRUE(board.parse_fen("rr2k3/8/8/8/8/8/8/RR2K3 w Bb - 0 1"));
+  EXPECT_EQ(board.state.castle, wq | bq);
+  EXPECT_EQ(board.to_fen(1), "rr2k3/8/8/8/8/8/8/RR2K3 w Bb - 0 1");
+  ASSERT_TRUE(board.parse_fen("rr2k3/8/8/8/8/8/8/RR2K3 w Qq - 0 1"));
+  EXPECT_EQ(board.to_fen(1), "rr2k3/8/8/8/8/8/8/RR2K3 w Qq - 0 1");
+
+  EXPECT_FALSE(board.parse_fen("4k3/8/8/8/8/8/8/4K3 w X - 0 1"));
+}
+
+// Chess960 castling: the king and the rook land on g1 / f1 or c1 / d1, written as the
+// king onto its rook; the orthodox squares keep e1g1 unless chess960_notation is on
+TEST_F(variant_test_fixture, chess960_castling_moves_and_notation) {
+  ASSERT_TRUE(board.parse_fen("1r2k3/8/8/8/8/8/8/1RK3R1 w GBb - 0 1"));
+  int move = board.parse_move("c1g1");
+  ASSERT_NE(move, 0);
+  EXPECT_TRUE(Move::get_move_castling(move));
+  EXPECT_EQ(Board::move_to_string(move), "c1g1");
+  ASSERT_TRUE(board.make_move(move, TypeMove::all_moves));
+  EXPECT_EQ(board.to_fen(1), "1r2k3/8/8/8/8/8/8/1R3RK1 b b - 1 1");
+  board.pop_state();
+
+  // O-O-O: king c1 stays, the rook b1 goes to d1
+  move = board.parse_move("c1b1");
+  ASSERT_NE(move, 0);
+  ASSERT_TRUE(board.make_move(move, TypeMove::all_moves));
+  EXPECT_EQ(board.to_fen(1), "1r2k3/8/8/8/8/8/8/2KR2R1 b b - 1 1");
+  board.pop_state();
+
+  // a move of the g1 rook ends only that right; black's b8 rook move ends black's
+  ASSERT_TRUE(board.make_move(board.parse_move("g1g2"), TypeMove::all_moves));
+  EXPECT_EQ(board.state.castle, wq | bq);
+  ASSERT_TRUE(board.make_move(board.parse_move("b8a8"), TypeMove::all_moves));
+  EXPECT_EQ(board.state.castle, wq);
+  EXPECT_EQ(board.to_fen(1), "r3k3/8/8/8/8/8/6R1/1RK5 w B - 2 1");
+
+  // orthodox squares: e1g1 both ways, e1h1 under chess960_notation
+  ASSERT_TRUE(board.parse_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"));
+  move = board.parse_move("e1g1");
+  ASSERT_NE(move, 0);
+  EXPECT_EQ(board.parse_move("e1h1"), move);
+  EXPECT_EQ(Board::move_to_string(move), "e1g1");
+  Board::chess960_notation = true;
+  EXPECT_EQ(Board::move_to_string(move), "e1h1");
+  Board::chess960_notation = false;
+  EXPECT_EQ(Board::move_to_string(board.parse_move("e1c1")), "e1c1");
 }
 
 // the first form: a 'v' side plays the old variant rules, compound promotion and no castling
