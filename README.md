@@ -180,14 +180,18 @@ answers `isready` without stopping, and keeps any other command until it is over
 The engine also speaks xboard / CECP version 2 (WinBoard, XBoard, Cute Chess, Akhara): the
 command `xboard` switches to it for the rest of the session. Features: `ping`, `setboard`
 (the engine's FEN, compound pieces, `D`/`d` and the promotion list included), `usermove`, `time`, `analyze`,
-`memory` (the hash in MB), `smp` (`cores`), `variants="normal,maharajahd"`, moves in coordinate notation,
+`memory` (the hash in MB), `smp` (`cores`), `variants="normal,maharajahd,fischerandom"`, moves in coordinate notation,
 and the options `Skill Level`, `UseNNUE`, `EvalFile` and `Seed`. It handles `new`, `force`,
 `go`, `playother`, `level`, `st`, `sd`, `time`/`otim`, `?` (move now), `undo`/`remove`,
 `result`, `post`/`nopost` and `analyze`/`exit`. Thinking lines give mates as 100000 + moves;
 with no legal move on its turn the engine sends the result (`1-0 {White mates}`,
 `1/2-1/2 {Stalemate}`) instead of a move. `variant maharajahd` names the game for GUIs that
 use H. G. Muller's notation, which is the engine's own FEN: every mix of `D`/`d` and promotion
-lists is played as written.
+lists is played as written. `variant fischerandom` is Chess960: the start comes by `setboard`
+(X-FEN `KQkq` or Shredder-FEN file letters), and the engine writes castling as the king onto its
+own rook (`e1h1`, `c1g1`), as Fairy-Stockfish does; `new` switches that off again. In every
+variant a castling move may come as the king onto its rook, as the orthodox king's two-square
+move (`e1g1`) or as `O-O` / `O-O-O`; the engine keeps it in its own form, so `undo` replays it.
 
 ## C interface
 

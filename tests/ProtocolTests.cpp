@@ -301,7 +301,7 @@ TEST_F(protocol_test, xboard_switches_from_uci_and_answers_protover_with_feature
   EXPECT_GT(line_index(out, "feature done=1"), line_index(out, "feature myname="));
   const string features = lines_of(out)[line_index(out, "feature myname=")];
   for(const string feature : { "myname=\"Maharajah ", " ping=1", " setboard=1", " usermove=1", " time=1", " sigint=0", " sigterm=0", " reuse=1",
-                               " analyze=1", " colors=0", " san=0", " memory=1", " smp=1", " variants=\"normal,maharajahd\"" })
+                               " analyze=1", " colors=0", " san=0", " memory=1", " smp=1", " variants=\"normal,maharajahd,fischerandom\"" })
     EXPECT_NE(features.find(feature), string::npos) << feature;
   for(const string option : { "Skill Level -spin", "UseNNUE -check", "EvalFile -file", "Seed -spin" })
     EXPECT_EQ(count_prefix(out, "feature option=\"" + option), 1) << option;
@@ -333,10 +333,44 @@ TEST_F(protocol_test, xboard_new_resets_the_game) {
   EXPECT_EQ(xboard().clock_ms, -1);
 }
 
-TEST_F(protocol_test, xboard_variant_normal_and_maharajahd_only) {
-  const string out = run(game, xboard_start + "variant normal\nvariant maharajahd\nvariant crazyhouse\nquit\n");
+TEST_F(protocol_test, xboard_variant_normal_maharajahd_and_fischerandom_only) {
+  const string out = run(game, xboard_start + "variant normal\nvariant maharajahd\nvariant fischerandom\nvariant crazyhouse\nquit\n");
   EXPECT_EQ(count_prefix(out, "Error"), 1);
   EXPECT_TRUE(has_line(out, "Error (unsupported variant): crazyhouse"));
+}
+
+// Chess960 as a GUI sends it: the start by setboard (Shredder-FEN), castling as the king
+// onto its rook or as O-O / O-O-O; the engine keeps the king-onto-rook form, so undo works
+TEST_F(protocol_test, xboard_fischerandom_takes_castling_in_every_form) {
+  const string start = "rk2r3/pppppppp/8/8/8/8/PPPPPPPP/RK2R3 w EAea - 0 1";
+  const string out = run(game, xboard_start + "new\nvariant fischerandom\nforce\nsetboard " + start
+                                 + "\nusermove O-O-O\nusermove b8a8\nquit\n");
+  EXPECT_EQ(count_prefix(out, "Illegal move"), 0) << out;
+  EXPECT_TRUE(xboard().fischerandom);
+  EXPECT_TRUE(Board::chess960_notation);
+  EXPECT_EQ(xboard().moves, (vector<string>{ "b1a1", "b8a8" }));
+  EXPECT_EQ(fen(), "2krr3/pppppppp/8/8/8/8/PPPPPPPP/2KRR3 w - - 2 1");
+
+  (void)run(game, xboard_start + "new\nvariant fischerandom\nforce\nsetboard " + start + "\nusermove b1e1\nundo\nO-O\nquit\n");
+  EXPECT_EQ(xboard().moves, (vector<string>{ "b1e1" }));
+  EXPECT_EQ(fen(), "rk2r3/pppppppp/8/8/8/8/PPPPPPPP/R4RK1 b ea - 1 1");
+
+  // orthodox squares, any variant: e1g1, e1h1 and O-O are the same move
+  for(const string castle : { "e1g1", "e1h1", "O-O", "0-0" }) {
+    (void)run(game, xboard_start + "new\nforce\nsetboard r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1\nusermove " + castle + "\nquit\n");
+    EXPECT_EQ(fen(), "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1") << castle;
+  }
+
+  (void)run(game, xboard_start + "new\nquit\n");
+  EXPECT_FALSE(xboard().fischerandom);
+  EXPECT_FALSE(Board::chess960_notation);
+}
+
+// The engine's own castling in fischerandom: king onto rook. O-O-O is the only mate here
+// (the king stays on c1, the rook goes to d1; Ra1-d1 is blocked by the king).
+TEST_F(protocol_test, xboard_fischerandom_engine_castles_king_onto_rook) {
+  const string out = run(game, xboard_start + "new\nvariant fischerandom\nforce\nsetboard 2rkr3/2p1p3/8/8/8/8/8/R1K5 w A - 0 1\nsd 3\ngo\nquit\n");
+  EXPECT_EQ(engine_move(out), "c1a1") << out;
 }
 
 // The Wall against the orthodox army as Akhara sends it: every Wall pawn may double-step

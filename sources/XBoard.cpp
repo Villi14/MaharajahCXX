@@ -3,9 +3,13 @@
 // pieces, D / d pawns and the promotion list included), thinking lines while "post" is on,
 // and analyze mode. "variant maharajahd" names the game: H. G. Muller's notation, where
 // D / d alone gives the double step and the list in field 7 alone the promotions.
+// "variant fischerandom" is Chess960: setboard brings the start (X-FEN or Shredder-FEN
+// castling), and castling is written as the king onto its own rook ("e1h1", "c1g1"). Every
+// variant reads that form, the orthodox king's two-square move ("e1g1") and O-O / O-O-O.
 // The UCI side is in Game.cpp.
 
 #include "../headers/Game.h"
+#include "../headers/Move.h"
 #include "../headers/Search.h"
 
 #include <algorithm>
@@ -59,6 +63,25 @@ int base_to_ms(const string_view text) {
   return to_int(text.substr(0, colon)) * 60'000 + seconds_to_ms(text.substr(colon + 1));
 }
 
+// O-O / O-O-O (or with zeros), as some GUIs send castling, as the engine's own move
+// string; anything else unchanged
+string castling_text_to_move(Board& board, const string_view text) {
+  const bool kingside = text == "O-O" || text == "0-0";
+  if(!kingside && text != "O-O-O" && text != "0-0-0")
+    return string{ text };
+  MoveList list;
+  board.generate_moves(list);
+  for(const int move : list) {
+    if(!Move::get_move_castling(move))
+      continue;
+    // stored as the king onto its rook: the rook's side of the king says which castling
+    const bool rook_kingside = (Move::get_move_target(move) & 7) > (Move::get_move_source(move) & 7);
+    if(rook_kingside == kingside)
+      return Board::move_to_string(move);
+  }
+  return string{ text };
+}
+
 // commands that may wait until the search is over without spoiling it
 bool keeps_search(const string_view command) {
   for(const string_view word : { "time", "otim", "post", "nopost", "easy", "hard", "computer", "name", "rating", "ics", "random",
@@ -74,7 +97,7 @@ bool keeps_search(const string_view command) {
 void Game::print_xboard_features() const {
   cout << "feature done=0\n";
   cout << "feature myname=\"Maharajah " << MAHARAJAH_VERSION << "\" ping=1 setboard=1 usermove=1 time=1 draw=0 sigint=0 sigterm=0"
-       << " reuse=1 analyze=1 colors=0 san=0 nps=0 debug=0 pause=0 exclude=0 memory=1 smp=1 variants=\"normal,maharajahd\"\n";
+       << " reuse=1 analyze=1 colors=0 san=0 nps=0 debug=0 pause=0 exclude=0 memory=1 smp=1 variants=\"normal,maharajahd,fischerandom\"\n";
   cout << "feature option=\"Skill Level -spin " << SearchConfig::max_skill << ' ' << SearchConfig::min_skill << ' ' << SearchConfig::max_skill
        << "\"\n";
   cout << "feature option=\"UseNNUE -check 1\"\n";
@@ -95,13 +118,15 @@ void Game::xboard_replay() {
   }
 }
 
-void Game::xboard_user_move(const string_view move) {
+void Game::xboard_user_move(const string_view text) {
+  // kept in the engine's own form, so undo can replay it
+  const string move = castling_text_to_move(engine_.board, text);
   if(!engine_.apply_move(move)) {
-    cout << "Illegal move: " << move << '\n' << flush;
+    cout << "Illegal move: " << text << '\n' << flush;
     return;
   }
 
-  xboard_.moves.emplace_back(move);
+  xboard_.moves.push_back(move);
   if(!xboard_.force && !xboard_.analyzing && engine_.board.state.side == xboard_.engine_side)
     xboard_think();
 }
@@ -224,6 +249,8 @@ bool Game::xboard_command(const string_view line) {
     xboard_.start_fen = Fen::start_position;
     xboard_.moves.clear();
     xboard_.maharajahd = false;
+    xboard_.fischerandom = false;
+    Board::chess960_notation = false;
     xboard_.force = false;
     xboard_.engine_side = black;
     xboard_.depth = -1;
@@ -231,11 +258,15 @@ bool Game::xboard_command(const string_view line) {
     xboard_replay();
     engine_.transposition_table.clear();
   } else if(command == "variant") {
-    // the start position and the moves are the same in both; only setboard's notation differs
-    if(rest == "normal" || rest == "maharajahd")
+    // normal and maharajahd: the same start and moves, only setboard's notation differs;
+    // fischerandom: the start comes by setboard, castling is the king onto its rook
+    if(rest == "normal" || rest == "maharajahd" || rest == "fischerandom") {
       xboard_.maharajahd = rest == "maharajahd";
-    else
+      xboard_.fischerandom = rest == "fischerandom";
+      Board::chess960_notation = xboard_.fischerandom;
+    } else {
       cout << "Error (unsupported variant): " << rest << '\n' << flush;
+    }
   } else if(command == "force") {
     xboard_.force = true;
   } else if(command == "result") {
@@ -293,7 +324,7 @@ bool Game::xboard_command(const string_view line) {
     const string_view value = equals == string_view::npos ? string_view{ } : rest.substr(equals + 1);
     if(!set_option(name, value))
       cout << "Error (unknown option): " << name << '\n' << flush;
-  } else if(engine_.board.parse_move(command)) {
+  } else if(engine_.board.parse_move(castling_text_to_move(engine_.board, command))) {
     // a move without "usermove" (a GUI that rejected the feature)
     xboard_user_move(command);
   } else {

@@ -58,6 +58,9 @@ struct Game {
     bool analyzing{ };
     // "variant maharajahd": setboard takes D / d pawns and the promotion list
     bool maharajahd{ };
+    // "variant fischerandom": Chess960; castling is written as the king onto its own rook
+    // (Board::chess960_notation, as Fairy-Stockfish writes it), also on the orthodox squares
+    bool fischerandom{ };
     bool post{ true };
     Colors engine_side{ black };
     // "level MPS BASE INC" (40 moves in 5 minutes until one arrives), "st", "sd", "time"
