@@ -3,9 +3,13 @@
 #include "../headers/Bitboard.h"
 #include "../headers/CustomSetup.h"
 #include "../headers/Engine.h"
+#include "../headers/Move.h"
 #include "gtest/gtest.h"
 
+#include <algorithm>
 #include <array>
+#include <set>
+#include <string>
 #include <utility>
 
 using namespace std;
@@ -281,4 +285,61 @@ TEST(custom_setup_test, any_training_starts_reach_the_armies_no_other_start_draw
   EXPECT_GE(pawnless, 120);
   EXPECT_GE(mirrors, 190);
   EXPECT_EQ(against_orthodox, 0);
+}
+
+// Chess960 starts: both armies on the same home rank, bishops on both colours, the king
+// between the rooks, castling both ways under ordinary rules; every rank turns up. Moves
+// go through their text in the generator, so the text must lead back to the same move.
+TEST(custom_setup_test, chess960_training_starts_are_the_960_start_positions) {
+  Board board;
+  set<string> ranks;
+
+  for(unsigned int seed{ 1 }; seed <= 15000U; ++seed) {
+    ASSERT_TRUE(generate_training_position(board, TrainingStart::chess960, seed)) << "seed " << seed;
+    const string fen = board.to_fen();
+    const string rank = fen.substr(0, 8);
+    if(!ranks.insert(rank).second)
+      continue;
+    SCOPED_TRACE(fen);
+
+    string sorted = rank, white_rank = rank;
+    ranges::sort(sorted);
+    EXPECT_EQ(sorted, "bbknnqrr");
+    for(char& piece : white_rank)
+      piece = static_cast<char>(piece - 'a' + 'A');
+    EXPECT_EQ(fen.substr(0, fen.find(' ') + 2), rank + "/pppppppp/8/8/8/8/PPPPPPPP/" + white_rank + " w");
+    EXPECT_NE(rank.find('b') % 2, rank.rfind('b') % 2);
+    EXPECT_LT(rank.find('r'), rank.find('k'));
+    EXPECT_LT(rank.find('k'), rank.rfind('r'));
+
+    EXPECT_EQ(board.state.castle, wk | wq | bk | bq);
+    EXPECT_TRUE(board.state.standard_rules);
+    EXPECT_FALSE(board.state.compound_promotion[white]);
+    EXPECT_FALSE(board.state.compound_promotion[black]);
+    Board reparsed;
+    ASSERT_TRUE(reparsed.parse_fen(fen));
+    EXPECT_EQ(reparsed.to_fen(), fen);
+
+    // the home rank without the pieces that stand between king and rooks: castling is
+    // there, unless the other rook stands on a square it ends on (c1, d1 or f1, g1)
+    string open_rank = white_rank;
+    for(char& piece : open_rank) {
+      if(piece != 'K' && piece != 'R')
+        piece = '1';
+    }
+    ASSERT_TRUE(reparsed.parse_fen("4k3/8/8/8/8/8/8/" + open_rank + " w KQ - 0 1"));
+    MoveList moves;
+    reparsed.generate_moves(moves);
+    int castlings{ };
+    for(const int move : moves) {
+      castlings += Move::get_move_castling(move) != 0;
+      EXPECT_EQ(reparsed.parse_move(Board::move_to_string(move)), move) << Board::move_to_string(move);
+    }
+    const size_t left_rook = rank.find('r'), right_rook = rank.rfind('r');
+    const int possible = (right_rook != 2 && right_rook != 3) + (left_rook != 5 && left_rook != 6);
+    EXPECT_EQ(castlings, possible);
+  }
+
+  // 15000 draws miss one of 960 equally likely ranks with a chance of about 1 in 6000
+  EXPECT_EQ(ranks.size(), 960U);
 }

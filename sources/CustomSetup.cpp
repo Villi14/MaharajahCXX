@@ -513,10 +513,41 @@ bool generate_variant_army(BoardState& state, const Colors player) {
   return roll < 17 ? generate_wide_side(state, player) : generate_side(state, player);
 }
 
+// One of the 960 Chess960 home ranks, each equally likely: a bishop on each colour, the
+// queen and the knights on any free squares, then rook, king, rook from left to right.
+std::string random_chess960_rank() {
+  std::string rank(8, ' ');
+  rank[static_cast<std::size_t>(std::rand() % 4 * 2)] = 'b';
+  rank[static_cast<std::size_t>(std::rand() % 4 * 2 + 1)] = 'b';
+  // the piece goes to the nth free square
+  const auto place = [&](const char piece, int nth) {
+    for(char& square : rank) {
+      if(square == ' ' && nth-- == 0) {
+        square = piece;
+        return;
+      }
+    }
+  };
+  place('q', std::rand() % 6);
+  place('n', std::rand() % 5);
+  place('n', std::rand() % 4);
+  for(const char piece : { 'r', 'k', 'r' })
+    place(piece, 0);
+  return rank;
+}
+
 } // namespace
 
 bool generate_training_position(Board& board, const TrainingStart start, const unsigned int seed) {
   std::srand(seed);
+
+  if(start == TrainingStart::chess960) {
+    const std::string black_rank = random_chess960_rank();
+    std::string white_rank = black_rank;
+    for(char& piece : white_rank)
+      piece = static_cast<char>(piece - 'a' + 'A');
+    return board.parse_fen(black_rank + "/pppppppp/8/8/8/8/PPPPPPPP/" + white_rank + " w KQkq - 0 1").has_value();
+  }
 
   for(int attempt{ }; attempt < max_attempts; ++attempt) {
     (void)board.parse_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1");

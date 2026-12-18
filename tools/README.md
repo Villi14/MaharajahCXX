@@ -42,8 +42,8 @@ for node counts and speed of this engine alone.
   in the layout of `headers/Evaluation.h` (with 0 epochs, the current one unchanged).
 - `nnue/` — a data round and a network on the training machine (Linux, `~/nnue-data`):
   `check.sh` prints the binaries, networks, data files and machine state; `gen.sh HOURS`
-  generates `r5/chunk_NNNN.txt` with a teacher network until the time is over;
-  `train.sh NAME` trains on n3d7 + r4 + r5 with mirroring; `match_nets.sh NEW BASE` plays
+  generates `ROUND/chunk_NNNN.txt` with a teacher network until the time is over;
+  `train.sh NAME` trains on r4o + r5 + r6 + r7 (those that exist) with mirroring; `match_nets.sh NEW BASE` plays
   one SPRT match per opening set; `ccrl_match.sh l5|ladder|all` plays the UCI engine
   against Stash versions with CCRL Blitz ratings in cutechess-cli (the measurement in
   [STRENGTH.md](../STRENGTH.md); `ccrl_match.sh one 10 stash-27.0 400` plays a single
@@ -58,6 +58,8 @@ for node counts and speed of this engine alone.
 - `nnue/NET6_ENDGAME.md` — the plan for net6: endgames (gen without win adjudication:
   `WIN_SCORE=0`) and the armies the old data lacked (`WIDE_SHARE`, `MIXED_SHARE`, `WALL_SHARE`, `ANY_SHARE`), with the
   commands for the training machine.
+- `nnue/NET7.md` — the plan for net7: how much data round r7 adds, its mix of games
+  (Chess960 starts: `CHESS960_SHARE`), and the commands.
 - `nnue/data_mix.py` — the kinds of game in training data (orthodox / mixed / variant,
   FEN field 7) and the gen shares that even them out after a pilot.
 

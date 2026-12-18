@@ -32,10 +32,13 @@ bool generate_custom_position(Board& board, int side_to_move, unsigned int seed)
 //   wall:  a pawn wall (1-3 solid ranks, 8-27 pawns) with a swarm of one type behind it
 //          (knights, bishops, both, rooks or queens) against the orthodox army, another
 //          wall army or a wide / players' army, a third each.
+//   chess960: the orthodox armies on one of the 960 Chess960 home ranks, the same for both
+//          sides (bishops on both colours, the king between the rooks), castling both
+//          ways, ordinary rules. White moves first; the other starts draw the side.
 // Variant armies are placed by the players' rule: ranks filled from the home rank out.
-// The side to move is random. Returns false if no valid position was found; on success
+// Returns false if no valid position was found; on success
 // board.to_fen() is the start FEN, promotion lists and unmoved pawns included.
-enum class TrainingStart { wide, mixed, wall, any };
+enum class TrainingStart { wide, mixed, wall, any, chess960 };
 bool generate_training_position(Board& board, TrainingStart start, unsigned int seed);
 
 // FEN of a generated custom position (D / d pawns and the promotion lists in field 7).
