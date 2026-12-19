@@ -23,7 +23,12 @@ struct BoardGeometry {
 struct Limits {
   // deepest search ply; also the depth used for "search until stopped"
   static constexpr int max_ply{ 0x40 };
-  static constexpr int max_moves{ 0x100 };
+  // Room for every pseudo-legal move of any position, also one set up by hand with
+  // more pieces than an army: no board has more than 710. A move is a pair of squares
+  // a queen's line or a knight's jump apart, with the mover's own men on no target
+  // square (756 such pairs on an empty board), a man has at most 35 (Maharajah) or,
+  // promoting, 21 moves; both limits together, and the two castlings, give 710.
+  static constexpr int max_moves{ 0x300 };
   // positions remembered for repetition detection (game moves + search line)
   static constexpr int max_game_plies{ 10000 };
 };

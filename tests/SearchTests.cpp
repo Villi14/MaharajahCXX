@@ -7,8 +7,11 @@
 #include "TestAccess.h"
 #include "gtest/gtest.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <memory>
+#include <set>
 #include <sstream>
 
 using namespace std;
@@ -607,4 +610,19 @@ TEST_F(search_test_fixture, uci_threads_option_is_clamped_and_searches) {
 
   (void)run_uci(game, "setoption name Threads value 1000\nquit\n");
   EXPECT_EQ(engine().threads, Engine::max_threads);
+}
+
+// A hand-placed position may hold more men than an army. This one has 347 moves; the
+// move list used to end at 256 and was written past its end.
+TEST_F(search_test_fixture, position_with_more_than_256_moves_is_listed_and_searched) {
+  ASSERT_TRUE(game.parse_fen("MMMMMMrk/M5pp/M6M/M2MM2M/M2MM2M/M6M/M6M/KMMMMMMM w - - 0 1"));
+  const auto list = std::make_unique<MoveList>();
+  board().generate_moves(*list);
+  EXPECT_EQ(list->size(), 347U);
+  EXPECT_EQ(std::set<int>(list->begin(), list->end()).size(), 347U);
+
+  // helper threads have the smallest stack the search runs on
+  engine().threads = 2;
+  const SearchResult result = run_search(engine(), 2);
+  EXPECT_NE(std::find(list->begin(), list->end(), result.best_move), list->end());
 }

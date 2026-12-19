@@ -33,11 +33,17 @@ constexpr auto mvv_lva = [] {
   return table;
 }();
 
+// a move searched later than this is reduced like this one
+constexpr int max_reduction_moves{ 0x100 };
+
+// quiet moves remembered per node for the history malus; the ones after them go without
+constexpr int max_failed_quiets{ 0x100 };
+
 // late-move reductions in plies, indexed [depth][moves searched]
 const auto late_move_reductions = [] {
-  std::array<std::array<int, Limits::max_moves>, Limits::max_ply + 1> table{ };
+  std::array<std::array<int, max_reduction_moves>, Limits::max_ply + 1> table{ };
   for(int depth{ 1 }; depth <= Limits::max_ply; ++depth) {
-    for(int moves{ 1 }; moves < Limits::max_moves; ++moves)
+    for(int moves{ 1 }; moves < max_reduction_moves; ++moves)
       table[depth][moves] = static_cast<int>(0.75 + std::log(depth) * std::log(moves) / 2.25);
   }
   return table;
@@ -46,7 +52,7 @@ const auto late_move_reductions = [] {
 // Plies a late quiet move is reduced by: from the table, one less in PV nodes, at
 // least one and never into quiescence (depth is at least reduction_limit).
 int late_move_reduction(const int depth, const int moves_searched, const bool pv_node) {
-  const int reduction = late_move_reductions[std::min(depth, Limits::max_ply)][std::min(moves_searched, Limits::max_moves - 1)] - (pv_node ? 1 : 0);
+  const int reduction = late_move_reductions[std::min(depth, Limits::max_ply)][std::min(moves_searched, max_reduction_moves - 1)] - (pv_node ? 1 : 0);
   return std::clamp(reduction, 1, depth - 2);
 }
 
@@ -481,7 +487,7 @@ int Search::negamax(int alpha, int beta, int depth) {
   int legal_moves{ };
   int moves_searched{ };
   // non-captures searched without a cutoff, for the history malus
-  std::array<int, Limits::max_moves> quiet_moves;
+  std::array<int, max_failed_quiets> quiet_moves;
   int quiet_count{ };
 
   for(const int move : moves_list) {
@@ -570,7 +576,7 @@ int Search::negamax(int alpha, int beta, int depth) {
       }
     }
 
-    if(!capture)
+    if(!capture && quiet_count < max_failed_quiets)
       quiet_moves[quiet_count++] = move;
   }
 

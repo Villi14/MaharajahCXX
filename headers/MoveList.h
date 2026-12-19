@@ -8,7 +8,9 @@ namespace maharajah {
 
 struct MoveList {
   int count{ };
-  std::array<int, Limits::max_moves> moves{ };
+  // left uninitialized: only the first `count` are moves, and a node of the search
+  // should not clear the rest
+  std::array<int, Limits::max_moves> moves;
 
   void clear() {
     count = 0;
