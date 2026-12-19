@@ -24,17 +24,18 @@ Not reasons:
 
 ## How much data
 
-net6 was trained on ~67 M positions (r4o 22.4 M + r6 ~45 M as planned; `train.sh` prints the
-exact count). The trainer takes fewer than 115 M (uint32 feature index).
+net6 was trained on 67,140,269 positions (r4o 22.4 M + r6 44.8 M, a third of each kind;
+`data_mix.py`, 2026-12-19). The trainer takes fewer than 115 M (uint32 feature index).
 
 | New | Total | Generation | Training, 20 epochs | |
 |---|---|---|---|---|
-| 20 M | 87 M | ~12 h | ~10 h | the gain may drown in the noise |
-| **40–45 M** | **107–112 M** | **24–27 h** | **~13 h** | **the choice** |
-| over 47 M | over 115 M | from 29 h | from 14 h | the trainer needs a wider index first |
+| 20 M | 87 M | ~4 h | ~10 h | the gain may drown in the noise |
+| **40–45 M** | **107–112 M** | **8–9 h** | **~13 h** | **the choice** |
+| over 47 M | over 115 M | from 10 h | from 14 h | the trainer needs a wider index first |
 
-Generation at the r6 pilot's 1.66 M positions/h, training by `train.sh`'s formula (21.6 s per
-million per epoch), memory ~17 GB. If `train.sh` shows more than 67 M for net6, add less.
+Generation at r6's main-run speed, ~4.9 M positions/h (20000-game chunks, ~1.69 M positions in
+20–21 min each; net6 as the teacher and Chess960 starts not measured yet), training by `train.sh`'s formula (21.6 s per
+million per epoch), memory ~17 GB.
 
 ## The mix (shares of games)
 
@@ -51,7 +52,8 @@ usual start.
 
 ## Steps
 
-1. Build and check:
+1. Build and check. The rebuild is required: a generator from before 2026-12-18 silently ignores
+   `CHESS960_SHARE` (ordinary starts instead), and a 1.x trainer rejects most lines in the 2.0.0 FEN:
    ```sh
    cd ~/MaharajahCXX && git pull     # a branch or main that has tools/nnue/NET7.md
    cmake --build build-release -j
@@ -66,12 +68,15 @@ usual start.
    python3 tools/nnue/data_mix.py "$HOME/nnue-data/r7p/chunk_*.txt"
    ```
    `gen.sh` prints the positions per hour: hours for the main run = 42 / that number (in M/h).
+   The default 2000-game chunks lose time waiting for each chunk's longest game, so the pilot reads
+   low (r6: 2.47 M/h in the pilot, ~4.9 M/h in the main run); add `GAMES_PER_CHUNK=20000` for a true number.
    `data_mix.py` counts Chess960 games as orthodox-orthodox, and the shares its `--pilot`
    prints even out the kinds; r7 uses the table above instead.
-3. Main run (25 hours at 1.66 M/h; put in the pilot's number):
+3. Main run (9 hours at ~4.9 M/h, ~44 M; check the speed on the first chunks). Stop at 42–45 M,
+   about 25 chunks: over 47 M the total passes the trainer's limit:
    ```sh
    ROUND=r7 NET=net6 WIN_SCORE=0 CUSTOM_SHARE=0 CHESS960_SHARE=0.15 MIXED_SHARE=0.35 ANY_SHARE=0.35 \
-     SEED_BASE=80000 GAMES_PER_CHUNK=20000 tools/nnue/gen.sh 25
+     SEED_BASE=80000 GAMES_PER_CHUNK=20000 tools/nnue/gen.sh 9
    ```
    Run it again with fewer hours to add more; it continues after the last chunk. `SEED_BASE`
    must differ from r6's (50000), or the starts repeat.
