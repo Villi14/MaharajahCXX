@@ -513,6 +513,19 @@ bool generate_variant_army(BoardState& state, const Colors player) {
   return roll < 17 ? generate_wide_side(state, player) : generate_side(state, player);
 }
 
+// A variant army of Q, R, B, N and pawns only: generate_variant_army drawn again until it
+// holds no compound piece (its players' armies always hold one, so those never come up).
+// Drawn per side, so that a mirror image is as likely as in the `any` starts.
+bool generate_classic_army(BoardState& state, const Colors player) {
+  const BoardState empty = state;
+  for(int attempt{ }; attempt < max_attempts; ++attempt) {
+    state = empty;
+    if(generate_variant_army(state, player) && !state.has_compound_pieces(player))
+      return true;
+  }
+  return false;
+}
+
 // One of the 960 Chess960 home ranks, each equally likely: a bishop on each colour, the
 // queen and the knights on any free squares, then rook, king, rook from left to right.
 std::string random_chess960_rank() {
@@ -554,14 +567,15 @@ bool generate_training_position(Board& board, const TrainingStart start, const u
     BoardState& state = board.state;
     state.castle = 0;
 
-    if(start == TrainingStart::any) {
+    if(start == TrainingStart::any || start == TrainingStart::classic) {
       // variant against variant: two balanced variant armies, or one and its mirror
       // image (equal armies) a quarter of the time
-      if(!generate_variant_army(state, white))
+      const auto generate_army = start == TrainingStart::any ? generate_variant_army : generate_classic_army;
+      if(!generate_army(state, white))
         continue;
       if(std::rand() % 4 == 0)
         mirror_army(state, white, black);
-      else if(!generate_variant_army(state, black))
+      else if(!generate_army(state, black))
         continue;
     } else if(start == TrainingStart::wall) {
       // a wall army against the orthodox army (a third), another wall army (a third,

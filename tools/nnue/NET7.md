@@ -80,7 +80,15 @@ usual start.
    ```
    Run it again with fewer hours to add more; it continues after the last chunk. `SEED_BASE`
    must differ from r6's (50000), or the starts repeat.
-4. Train on r4o + r6 + r7 (the default globs; `r7p` is not among them):
+   Then r7c, ~3 M positions (0.6 h): both sides a free army of Q, R, B, N and pawns only. Since
+   2.0.0 such an army never promotes to M, C, A; r6 played the same armies under the old rule.
+   It needs a generator from 2026-12-20 or later (an older one ignores `CLASSIC_SHARE`). The
+   total of all rounds must stay under the 115 M that `train.sh` accepts:
+   ```sh
+   ROUND=r7c NET=net6 WIN_SCORE=0 CUSTOM_SHARE=0 CLASSIC_SHARE=1 \
+     SEED_BASE=90000 GAMES_PER_CHUNK=20000 tools/nnue/gen.sh 0.6
+   ```
+4. Train on r4o + r6 + r7 + r7c (the default globs; `r7p` is not among them):
    ```sh
    tools/nnue/train.sh net7
    ```

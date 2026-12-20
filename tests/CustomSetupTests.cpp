@@ -233,7 +233,7 @@ bool placed_by_players_rule(const Board& board, const Colors side) {
 TEST(custom_setup_test, every_training_army_is_placed_by_the_players_rule) {
   Engine engine;
   Board& board = engine.board;
-  for(const TrainingStart start : { TrainingStart::wide, TrainingStart::mixed, TrainingStart::wall, TrainingStart::any }) {
+  for(const TrainingStart start : { TrainingStart::wide, TrainingStart::mixed, TrainingStart::wall, TrainingStart::any, TrainingStart::classic }) {
     for(unsigned int seed{ 1 }; seed <= 200U; ++seed) {
       ASSERT_TRUE(generate_training_position(board, start, seed)) << "seed " << seed;
       for(const Colors side : { white, black }) {
@@ -285,6 +285,44 @@ TEST(custom_setup_test, any_training_starts_reach_the_armies_no_other_start_draw
   EXPECT_GE(pawnless, 120);
   EXPECT_GE(mirrors, 190);
   EXPECT_EQ(against_orthodox, 0);
+}
+
+// Classic starts: variant against variant without a maharajah, chancellor or archbishop,
+// so neither side may ever promote to one.
+TEST(custom_setup_test, classic_training_starts_hold_no_compound_piece) {
+  Board board;
+  int mirrors{ }, several_queens{ }, pawnless{ };
+  constexpr unsigned int positions{ 1000 };
+
+  for(unsigned int seed{ 1 }; seed <= positions; ++seed) {
+    ASSERT_TRUE(generate_training_position(board, TrainingStart::classic, seed)) << "seed " << seed;
+    const string fen = board.to_fen();
+    SCOPED_TRACE(fen);
+    Board reparsed;
+    ASSERT_TRUE(reparsed.parse_fen(fen));
+    EXPECT_EQ(reparsed.to_fen(), fen);
+    EXPECT_FALSE(reparsed.state.has_compound_pieces());
+
+    bool same_material{ true };
+    for(const Pieces piece : { P, N, B, R, Q })
+      same_material = same_material && count(board, piece, white) == count(board, piece, black);
+    mirrors += same_material;
+
+    for(const Colors side : { white, black }) {
+      EXPECT_EQ(count(board, K, side), 1);
+      EXPECT_EQ(army_weight(board, side), army_budget);
+      EXPECT_TRUE(army_on_own_half(board, side));
+      EXPECT_FALSE(reparsed.state.compound_promotion[side]);
+      several_queens += count(board, Q, side) >= 2;
+      pawnless += count(board, P, side) == 0;
+    }
+  }
+
+  // a quarter are mirror images; the other floors only show that such armies come up
+  EXPECT_GE(mirrors, 190);
+  EXPECT_LE(mirrors, 400);
+  EXPECT_GE(several_queens, 50);
+  EXPECT_GE(pawnless, 20);
 }
 
 // Chess960 starts: both armies on the same home rank, bishops on both colours, the king

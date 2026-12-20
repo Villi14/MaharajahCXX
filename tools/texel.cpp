@@ -2,12 +2,14 @@
 //
 //   maharajah_texel gen OUT [games] [depth] [threads] [seed] [custom_share] [network] [win_score]
 //                       [wide_share] [mixed_share] [wall_share] [any_share] [chess960_share]
+//                       [classic_share]
 //     Self-play at a fixed depth from random openings (the start position plus random
 //     plies, or a generated start plus random plies). The start is drawn per game:
 //     mixed_share the orthodox army against a variant one, wide_share variant armies of
 //     any shape, wall_share a pawn wall with a swarm of one piece type behind it,
 //     any_share any of the 2580 armies a player can build, chess960_share the orthodox
-//     armies on a Chess960 home rank (all five: generate_training_position), custom_share
+//     armies on a Chess960 home rank, classic_share two variant armies without M, C, A
+//     (all six: generate_training_position), custom_share
 //     two armies of the players' generator (generate_custom_position), the rest the start
 //     position. Writes "FEN;score;result" per position after the opening where the side to move is not in check and the
 //     best move is quiet: the search score and the result 1 / 0.5 / 0, both from
@@ -68,6 +70,7 @@ struct GenOptions {
   double wall_share{ 0.0 };
   double any_share{ 0.0 };
   double chess960_share{ 0.0 };
+  double classic_share{ 0.0 };
   std::string network;
   // 0 = no win adjudication
   int win_score{ 1000 };
@@ -112,7 +115,8 @@ bool play_game(Engine& engine, std::mt19937& rng, const GenOptions& options, std
   int opening_plies = std::uniform_int_distribution(6, 10)(rng);
 
   // one draw picks the start, so with all the shares of generate_training_position at 0
-  // a seed plays the same games as before they existed, and chess960_share = 0 replays r6
+  // a seed plays the same games as before they existed, chess960_share = 0 replays r6
+  // and classic_share = 0 replays r7
   const double start_roll = std::uniform_real_distribution(0.0, 1.0)(rng);
   const double training_share = options.mixed_share + options.wide_share + options.wall_share + options.any_share;
   if(start_roll < training_share) {
@@ -141,6 +145,13 @@ bool play_game(Engine& engine, std::mt19937& rng, const GenOptions& options, std
     if(!generate_training_position(board, TrainingStart::chess960, static_cast<unsigned>(rng())))
       return false;
     fen = board.to_fen();
+  } else if(start_roll < training_share + options.custom_share + options.chess960_share + options.classic_share) {
+    const std::lock_guard lock(rand_mutex);
+    Board board;
+    if(!generate_training_position(board, TrainingStart::classic, static_cast<unsigned>(rng())))
+      return false;
+    fen = board.to_fen();
+    opening_plies = std::uniform_int_distribution(0, 3)(rng);
   }
 
   if(!engine.set_position(fen))
@@ -588,10 +599,11 @@ int main(const int argc, char** argv) {
     options.wall_share = arg(12, options.wall_share);
     options.any_share = arg(13, options.any_share);
     options.chess960_share = arg(14, options.chess960_share);
-    const double shares[]{ options.custom_share, options.wide_share, options.mixed_share, options.wall_share, options.any_share, options.chess960_share };
+    options.classic_share = arg(15, options.classic_share);
+    const double shares[]{ options.custom_share, options.wide_share, options.mixed_share, options.wall_share, options.any_share, options.chess960_share, options.classic_share };
     if(std::any_of(std::begin(shares), std::end(shares), [](const double share) { return share < 0.0; }) ||
        std::accumulate(std::begin(shares), std::end(shares), 0.0) > 1.0 + 1e-9) {
-      std::cerr << "custom_share, wide_share, mixed_share, wall_share, any_share and chess960_share must be >= 0 and add up to at most 1\n";
+      std::cerr << "custom_share, wide_share, mixed_share, wall_share, any_share, chess960_share and classic_share must be >= 0 and add up to at most 1\n";
       return 2;
     }
     return run_gen(options);
@@ -600,7 +612,7 @@ int main(const int argc, char** argv) {
   if(command == "tune" && argc > 2)
     return run_tune(argv[2], arg(3, 1000), arg(4, 1), argc > 5 ? argv[5] : "texel_weights.txt");
 
-  std::cerr << "usage: " << argv[0] << " gen OUT [games] [depth] [threads] [seed] [custom_share] [network] [win_score] [wide_share] [mixed_share] [wall_share] [any_share] [chess960_share]\n"
+  std::cerr << "usage: " << argv[0] << " gen OUT [games] [depth] [threads] [seed] [custom_share] [network] [win_score] [wide_share] [mixed_share] [wall_share] [any_share] [chess960_share] [classic_share]\n"
             << "       " << argv[0] << " tune DATA [epochs] [threads] [out]\n";
   return 2;
 }
