@@ -257,7 +257,8 @@ void put_i16(std::ofstream& out, const torch::Tensor& values, const double facto
   }
 }
 
-void write_network(Network& network, const std::string& path) {
+// bias_shift: added to the written output bias, in its units (1 / (qa * qb))
+void write_network(Network& network, const std::string& path, const int bias_shift = 0) {
   torch::NoGradGuard no_grad;
   std::ofstream out(path, std::ios::binary);
   out.write("MHNN", 4);
@@ -267,33 +268,69 @@ void write_network(Network& network, const std::string& path) {
   put_i16(out, network->feature_weights, NnueArch::qa);
   put_i16(out, network->feature_bias, NnueArch::qa);
   put_i16(out, network->output_weights, NnueArch::qb);
-  put_u32(out, static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(network->output_bias.item<double>() * NnueArch::qa * NnueArch::qb))));
+  put_u32(out, static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(network->output_bias.item<double>() * NnueArch::qa * NnueArch::qb) + bias_shift)));
 }
 
-// the quantized network in the engine against the float one on the held-out positions
-void check_quantization(Network& network, const Dataset& validation, const std::string& path) {
+struct QuantizationError {
+  // of quantized minus float, centipawns
+  double mean{ }, mean_abs{ }, max_abs{ };
+  double mean_abs_eval{ };
+  std::size_t positions{ };
+};
+
+// The quantized network in the engine against the float one on up to 20000 held-out
+// positions spread evenly over all the data; `half` 0 and 1 are disjoint samples.
+// No positions: the engine rejects the file.
+QuantizationError quantization_error(Network& network, const Dataset& validation, const std::string& path, const std::size_t half) {
   Nnue nnue;
   if(!nnue.load_weights(path.c_str())) {
     std::cerr << "the engine rejects " << path << '\n';
-    return;
+    return { };
   }
   torch::NoGradGuard no_grad;
-  const std::size_t n = std::min<std::size_t>(validation.size(), 20000);
-  std::vector<std::uint32_t> order(n);
-  std::iota(order.begin(), order.end(), 0u);
-  const torch::Tensor float_eval = network->forward(make_batch(validation, order, 0, n, 1.0f)) * eval_scale;
+  const std::size_t step = std::max<std::size_t>(validation.size() / 40000, 1);
+  std::vector<std::uint32_t> order;
+  for(std::size_t i{ half * step }; i < validation.size() && order.size() < 20000; i += 2 * step)
+    order.push_back(static_cast<std::uint32_t>(i));
+  QuantizationError result;
+  if(order.empty())
+    return result;
+  const torch::Tensor float_eval = network->forward(make_batch(validation, order, 0, order.size(), 1.0f)) * eval_scale;
   const auto accessor = float_eval.accessor<float, 2>();
-  double abs_error{ }, max_error{ }, abs_eval{ };
   Board board;
-  for(std::size_t i{ }; i < n; ++i) {
-    (void)board.parse_fen(validation.fens[i]);
-    const double error = std::abs(nnue.evaluate(board.state) - accessor[static_cast<std::int64_t>(i)][0]);
-    abs_error += error;
-    max_error = std::max(max_error, error);
-    abs_eval += std::abs(accessor[static_cast<std::int64_t>(i)][0]);
+  for(std::size_t i{ }; i < order.size(); ++i) {
+    (void)board.parse_fen(validation.fens[order[i]]);
+    const double expected = accessor[static_cast<std::int64_t>(i)][0];
+    const double error = nnue.evaluate(board.state) - expected;
+    result.mean += error;
+    result.mean_abs += std::abs(error);
+    result.max_abs = std::max(result.max_abs, std::abs(error));
+    result.mean_abs_eval += std::abs(expected);
   }
-  std::cerr << "quantized vs float on " << n << " positions: mean |diff| " << abs_error / static_cast<double>(n) << " cp, max " << max_error
-            << " cp (mean |eval| " << abs_eval / static_cast<double>(n) << " cp)\n";
+  result.positions = order.size();
+  const auto n = static_cast<double>(order.size());
+  result.mean /= n;
+  result.mean_abs /= n;
+  result.mean_abs_eval /= n;
+  return result;
+}
+
+void print_quantization(const char* label, const QuantizationError& error) {
+  std::cerr << label << " on " << error.positions << " positions: mean |diff| " << error.mean_abs << " cp, mean diff " << error.mean << " cp, max "
+            << error.max_abs << " cp (mean |eval| " << error.mean_abs_eval << " cp)\n";
+}
+
+// Rounding the output weights to 1 / qb shifts every evaluation the same way for the side
+// to move (net6: +23 cp). Measures the mean shift on one half of the sample, takes it off
+// the written output bias and reports the error on the other half.
+void correct_quantization_shift(Network& network, const Dataset& validation, const std::string& path) {
+  const QuantizationError fitted = quantization_error(network, validation, path, 0);
+  if(fitted.positions == 0)
+    return;
+  print_quantization("quantized vs float", quantization_error(network, validation, path, 1));
+  const int shift = static_cast<int>(std::lround(-fitted.mean / NnueArch::scale * NnueArch::qa * NnueArch::qb));
+  write_network(network, path, shift);
+  print_quantization("output bias corrected", quantization_error(network, validation, path, 1));
 }
 
 // The run's settings and training size: a checkpoint resumes only the same run.
@@ -403,7 +440,7 @@ int run(const std::string& data_paths, const std::string& out_path, const int ep
 
   torch::save(network, out_path + ".pt");
   std::filesystem::remove(checkpoint);
-  check_quantization(network, validation, out_path);
+  correct_quantization_shift(network, validation, out_path);
   std::cerr << "network written to " << out_path << '\n';
   return 0;
 }
