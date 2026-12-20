@@ -381,3 +381,98 @@ TEST(custom_setup_test, chess960_training_starts_are_the_960_start_positions) {
   // 15000 draws miss one of 960 equally likely ranks with a chance of about 1 in 6000
   EXPECT_EQ(ranks.size(), 960U);
 }
+
+// The orthodox army against an army of Q, R, B, N and pawns, and such an army against one
+// with a compound piece: who holds what, and who may castle or promote to M, C, A.
+TEST(custom_setup_test, classic_armies_meet_the_orthodox_army_and_variant_armies) {
+  Board board;
+  for(const TrainingStart start : { TrainingStart::classic_mixed, TrainingStart::variant_classic }) {
+    int white_first_kind{ }, many_pawns{ };
+    for(unsigned int seed{ 1 }; seed <= 500U; ++seed) {
+      ASSERT_TRUE(generate_training_position(board, start, seed)) << "seed " << seed;
+      const string fen = board.to_fen();
+      SCOPED_TRACE(fen);
+      Board reparsed;
+      ASSERT_TRUE(reparsed.parse_fen(fen));
+      EXPECT_EQ(reparsed.to_fen(), fen);
+
+      // the side with the orthodox army, or with the compound pieces
+      const bool mixed = start == TrainingStart::classic_mixed;
+      const Colors first = (mixed ? (board.state.castle & (wk | wq)) != 0 : board.state.has_compound_pieces(white)) ? white : black;
+      const Colors classic = first == white ? black : white;
+      white_first_kind += first == white;
+      for(const Colors side : { white, black }) {
+        EXPECT_EQ(count(board, K, side), 1);
+        EXPECT_EQ(army_weight(board, side), army_budget);
+        EXPECT_TRUE(army_on_own_half(board, side));
+      }
+      EXPECT_FALSE(reparsed.state.has_compound_pieces(classic));
+      EXPECT_FALSE(reparsed.state.compound_promotion[classic]);
+      EXPECT_TRUE(placed_by_players_rule(board, classic));
+      EXPECT_EQ(reparsed.state.has_compound_pieces(first), !mixed);
+      EXPECT_EQ(reparsed.state.compound_promotion[first], !mixed);
+      EXPECT_EQ(reparsed.state.castle, !mixed ? 0 : first == white ? (wk | wq) : (bk | bq));
+      if(mixed) {
+        EXPECT_TRUE(is_orthodox_army(board, first));
+      }
+      many_pawns += count(board, P, classic) >= 24;
+    }
+    EXPECT_GE(white_first_kind, 180);
+    EXPECT_LE(white_first_kind, 320);
+    // walls of pawns with a piece or two behind them
+    EXPECT_GE(many_pawns, 10);
+  }
+}
+
+// An army with a compound piece against the orthodox one on a Chess960 home rank: only the
+// latter castles, from its own squares, and its castling moves survive their text form.
+TEST(custom_setup_test, chess960_mixed_training_starts_castle_from_the_drawn_home_rank) {
+  Board board;
+  set<string> ranks;
+  int white_orthodox{ };
+
+  for(unsigned int seed{ 1 }; seed <= 1000U; ++seed) {
+    ASSERT_TRUE(generate_training_position(board, TrainingStart::chess960_mixed, seed)) << "seed " << seed;
+    const string fen = board.to_fen();
+    SCOPED_TRACE(fen);
+    Board reparsed;
+    ASSERT_TRUE(reparsed.parse_fen(fen));
+    EXPECT_EQ(reparsed.to_fen(), fen);
+
+    const Colors orthodox = board.state.has_compound_pieces(white) ? black : white;
+    const Colors variant = orthodox == white ? black : white;
+    white_orthodox += orthodox == white;
+    EXPECT_EQ(reparsed.state.castle, orthodox == white ? (wk | wq) : (bk | bq));
+    EXPECT_TRUE(board.state.has_compound_pieces(variant));
+    EXPECT_FALSE(board.state.has_compound_pieces(orthodox));
+    EXPECT_TRUE(reparsed.state.compound_promotion[variant]);
+    EXPECT_FALSE(reparsed.state.compound_promotion[orthodox]);
+    EXPECT_EQ(army_weight(board, variant), army_budget);
+    EXPECT_TRUE(army_on_own_half(board, variant));
+    EXPECT_TRUE(placed_by_players_rule(board, variant));
+
+    const string placement = fen.substr(0, fen.find(' '));
+    string rank = orthodox == white ? placement.substr(placement.rfind('/') + 1) : placement.substr(0, placement.find('/'));
+    ASSERT_EQ(rank.size(), 8U);
+    ranks.insert(rank);
+
+    // the same home rank with only king and rooks left on it
+    string open_rank = rank;
+    for(char& piece : open_rank) {
+      if(string("KRkr").find(piece) == string::npos)
+        piece = '1';
+    }
+    ASSERT_TRUE(reparsed.parse_fen(orthodox == white ? "4k3/8/8/8/8/8/8/" + open_rank + " w KQ - 0 1" : open_rank + "/8/8/8/8/8/8/4K3 b kq - 0 1"));
+    const CastlingSetup& expected = reparsed.castling;
+    const int first = orthodox == white ? 0 : 2;
+    for(int path{ first }; path < first + 2; ++path) {
+      EXPECT_EQ(board.castling.paths[path].king_from, expected.paths[path].king_from);
+      EXPECT_EQ(board.castling.paths[path].rook_from, expected.paths[path].rook_from);
+    }
+  }
+
+  EXPECT_GE(white_orthodox, 400);
+  EXPECT_LE(white_orthodox, 600);
+  // 1000 draws of 960 ranks give about 620 different ones
+  EXPECT_GE(ranks.size(), 500U);
+}

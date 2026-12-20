@@ -37,10 +37,16 @@ bool generate_custom_position(Board& board, int side_to_move, unsigned int seed)
 //          ways, ordinary rules. White moves first; the other starts draw the side.
 //   classic: variant against variant like any (a quarter mirror images), but neither army
 //          holds a maharajah, chancellor or archbishop, so both promote to Q, R, B, N only.
+//   classic_mixed: the orthodox army (castling allowed) against a `classic` army.
+//   variant_classic: an army with a maharajah, chancellor or archbishop against a
+//          `classic` one.
+//   chess960_mixed: the orthodox army on a Chess960 home rank (castling allowed) against an
+//          army with a maharajah, chancellor or archbishop.
+//   In these three the colours are random.
 // Variant armies are placed by the players' rule: ranks filled from the home rank out.
 // Returns false if no valid position was found; on success
 // board.to_fen() is the start FEN, promotion lists and unmoved pawns included.
-enum class TrainingStart { wide, mixed, wall, any, chess960, classic };
+enum class TrainingStart { wide, mixed, wall, any, chess960, classic, classic_mixed, variant_classic, chess960_mixed };
 bool generate_training_position(Board& board, TrainingStart start, unsigned int seed);
 
 // FEN of a generated custom position (D / d pawns and the promotion lists in field 7).

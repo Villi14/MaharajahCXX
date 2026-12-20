@@ -526,6 +526,18 @@ bool generate_classic_army(BoardState& state, const Colors player) {
   return false;
 }
 
+// generate_variant_army drawn again until it holds a compound piece: without one the game
+// would belong to the starts with classic armies
+bool generate_compound_army(BoardState& state, const Colors player) {
+  const BoardState empty = state;
+  for(int attempt{ }; attempt < max_attempts; ++attempt) {
+    state = empty;
+    if(generate_variant_army(state, player) && state.has_compound_pieces(player))
+      return true;
+  }
+  return false;
+}
+
 // One of the 960 Chess960 home ranks, each equally likely: a bishop on each colour, the
 // queen and the knights on any free squares, then rook, king, rook from left to right.
 std::string random_chess960_rank() {
@@ -549,6 +561,12 @@ std::string random_chess960_rank() {
   return rank;
 }
 
+std::string upper_case(std::string rank) {
+  for(char& piece : rank)
+    piece = static_cast<char>(piece - 'a' + 'A');
+  return rank;
+}
+
 } // namespace
 
 bool generate_training_position(Board& board, const TrainingStart start, const unsigned int seed) {
@@ -556,10 +574,7 @@ bool generate_training_position(Board& board, const TrainingStart start, const u
 
   if(start == TrainingStart::chess960) {
     const std::string black_rank = random_chess960_rank();
-    std::string white_rank = black_rank;
-    for(char& piece : white_rank)
-      piece = static_cast<char>(piece - 'a' + 'A');
-    return board.parse_fen(black_rank + "/pppppppp/8/8/8/8/PPPPPPPP/" + white_rank + " w KQkq - 0 1").has_value();
+    return board.parse_fen(black_rank + "/pppppppp/8/8/8/8/PPPPPPPP/" + upper_case(black_rank) + " w KQkq - 0 1").has_value();
   }
 
   for(int attempt{ }; attempt < max_attempts; ++attempt) {
@@ -591,11 +606,23 @@ bool generate_training_position(Board& board, const TrainingStart start, const u
       } else if(!(opponent == 1 ? generate_wall_side(state, other) : generate_training_army(state, other))) {
         continue;
       }
-    } else if(start == TrainingStart::mixed) {
+    } else if(start == TrainingStart::chess960_mixed) {
+      // parse_fen also sets the castling squares of this home rank
+      const bool white_orthodox = std::rand() % 2 == 0;
+      const std::string rank = random_chess960_rank();
+      if(!board.parse_fen(white_orthodox ? "4k3/8/8/8/8/8/PPPPPPPP/" + upper_case(rank) + " w KQ - 0 1" : rank + "/pppppppp/8/8/8/8/8/4K3 w kq - 0 1"))
+        return false;
+      if(!generate_compound_army(state, white_orthodox ? black : white))
+        continue;
+    } else if(start == TrainingStart::variant_classic) {
+      const Colors variant = std::rand() % 2 == 0 ? white : black;
+      if(!generate_compound_army(state, variant) || !generate_classic_army(state, variant == white ? black : white))
+        continue;
+    } else if(start == TrainingStart::mixed || start == TrainingStart::classic_mixed) {
       const Colors orthodox = std::rand() % 2 == 0 ? white : black;
       const Colors variant = orthodox == white ? black : white;
       put_orthodox_side(state, orthodox);
-      if(!generate_variant_army(state, variant))
+      if(!(start == TrainingStart::mixed ? generate_variant_army(state, variant) : generate_classic_army(state, variant)))
         continue;
       state.castle = orthodox == white ? (wk | wq) : (bk | bq);
     } else if(!generate_training_army(state, white) || !generate_training_army(state, black)) {

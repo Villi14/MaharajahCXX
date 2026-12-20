@@ -18,7 +18,11 @@
 #   MIXED_SHARE uses the same armies against the orthodox army.
 #   CHESS960_SHARE=0: the orthodox armies on a Chess960 home rank, ordinary rules.
 #   CLASSIC_SHARE=0: variant against variant like ANY_SHARE, both armies without M, C, A.
-#   The seven shares add up to at most 1, the rest starts from the start position.
+#   CLASSIC_MIXED_SHARE=0: such an army (no M, C, A) against the orthodox army.
+#   VARIANT_CLASSIC_SHARE=0: such an army against one with M, C or A.
+#   CHESS960_MIXED_SHARE=0: an army with M, C or A against the orthodox army on a Chess960
+#   home rank.
+#   The ten shares add up to at most 1, the rest starts from the start position.
 #   Round r6 (NET6_ENDGAME.md): CUSTOM_SHARE=0 MIXED_SHARE / ANY_SHARE from data_mix.py, WIN_SCORE=0
 #   Round r7: the commands are in NET7.md. A new round needs a SEED_BASE of its own, or it
 #   repeats the games of the round that had the same one.
@@ -41,16 +45,22 @@ WALL_SHARE="${WALL_SHARE:-0}"
 ANY_SHARE="${ANY_SHARE:-0}"
 CHESS960_SHARE="${CHESS960_SHARE:-0}"
 CLASSIC_SHARE="${CLASSIC_SHARE:-0}"
+CLASSIC_MIXED_SHARE="${CLASSIC_MIXED_SHARE:-0}"
+VARIANT_CLASSIC_SHARE="${VARIANT_CLASSIC_SHARE:-0}"
+CHESS960_MIXED_SHARE="${CHESS960_MIXED_SHARE:-0}"
 
 need_file "$TEXEL"
 check_release
+# a generator from before these shares ignores them and plays ordinary starts instead
+usage="$("$TEXEL" 2>&1 || true)"
+[[ "$usage" == *chess960_mixed_share* ]] || die "$TEXEL does not know CHESS960_MIXED_SHARE: rebuild it"
 OUT_DIR="$NNUE_DATA/$ROUND"
 mkdir -p "$OUT_DIR/log"
 [[ "${PREPARE:-1}" == 1 ]] && prepare_machine
 
 deadline=$(( $(date +%s) + $(awk -v h="$HOURS" 'BEGIN { printf "%d", h * 3600 }') ))
 start=$(date +%s)
-echo "round $ROUND: teacher $NET, depth $DEPTH, custom share $CUSTOM_SHARE, wide share $WIDE_SHARE, mixed share $MIXED_SHARE, wall share $WALL_SHARE, any share $ANY_SHARE, chess960 share $CHESS960_SHARE, classic share $CLASSIC_SHARE, win score $WIN_SCORE, $THREADS threads,"
+echo "round $ROUND: teacher $NET, depth $DEPTH, custom share $CUSTOM_SHARE, wide share $WIDE_SHARE, mixed share $MIXED_SHARE, wall share $WALL_SHARE, any share $ANY_SHARE, chess960 share $CHESS960_SHARE, classic share $CLASSIC_SHARE, classic mixed share $CLASSIC_MIXED_SHARE, variant classic share $VARIANT_CLASSIC_SHARE, chess960 mixed share $CHESS960_MIXED_SHARE, win score $WIN_SCORE, $THREADS threads,"
 echo "  $GAMES_PER_CHUNK games per chunk, until $(date -d "@$deadline" '+%F %T')"
 
 # the next free chunk number
@@ -66,7 +76,8 @@ while :; do
   chunk_start=$(date +%s)
   set +e
   timeout --signal=TERM "$remaining" "$TEXEL" gen "$part" "$GAMES_PER_CHUNK" "$DEPTH" "$THREADS" \
-    "$((SEED_BASE + chunk))" "$CUSTOM_SHARE" "$NET" "$WIN_SCORE" "$WIDE_SHARE" "$MIXED_SHARE" "$WALL_SHARE" "$ANY_SHARE" "$CHESS960_SHARE" "$CLASSIC_SHARE" 2>"$OUT_DIR/log/$name.log"
+    "$((SEED_BASE + chunk))" "$CUSTOM_SHARE" "$NET" "$WIN_SCORE" "$WIDE_SHARE" "$MIXED_SHARE" "$WALL_SHARE" "$ANY_SHARE" "$CHESS960_SHARE" "$CLASSIC_SHARE" \
+    "$CLASSIC_MIXED_SHARE" "$VARIANT_CLASSIC_SHARE" "$CHESS960_MIXED_SHARE" 2>"$OUT_DIR/log/$name.log"
   rc=$?
   set -e
   if (( rc != 0 && rc != 124 )); then
