@@ -25,7 +25,8 @@ Not reasons:
 ## How much data
 
 net6 was trained on 67,140,269 positions (r4o 22.4 M + r6 44.8 M, a third of each kind;
-`data_mix.py`, 2026-12-19). The trainer takes fewer than 115 M (uint32 feature index).
+`data_mix.py`, 2026-12-19). The trainer took fewer than 115 M then (uint32 feature index);
+since 2026-12-20 only the memory limits it, ~64 bytes a position.
 
 | New | Total | Generation | Training, 20 epochs | |
 |---|---|---|---|---|
@@ -82,8 +83,8 @@ usual start.
    must differ from r6's (50000), or the starts repeat.
    Then r7c, ~3 M positions (0.6 h): both sides a free army of Q, R, B, N and pawns only. Since
    2.0.0 such an army never promotes to M, C, A; r6 played the same armies under the old rule.
-   It needs a generator from 2026-12-20 or later (an older one ignores `CLASSIC_SHARE`). The
-   total of all rounds must stay under the 115 M that `train.sh` accepts:
+   It needs a generator from 2026-12-20 or later (an older one ignores `CLASSIC_SHARE`). `train.sh`
+   checks that the total of all rounds fits in memory:
    ```sh
    ROUND=r7c NET=net6 WIN_SCORE=0 CUSTOM_SHARE=0 CLASSIC_SHARE=1 \
      SEED_BASE=90000 GAMES_PER_CHUNK=20000 tools/nnue/gen.sh 0.6

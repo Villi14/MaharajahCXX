@@ -24,6 +24,7 @@
 #include <torch/torch.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -61,12 +62,32 @@ constexpr double feature_clip{ 1.98 };
 constexpr double output_clip{ 127.0 / NnueArch::qb };
 constexpr double eval_scale{ NnueArch::scale };
 
-// Positions with their input features: for position i, features
-// [first[i], first[i] + count[i]) of `side_to_move` and of `other` are the active
-// inputs from the side to move's and the other side's point of view.
+// The same input from the other side's point of view. Mirroring (feature ^ 7) commutes
+// with it: the table changes the colour and the rank only.
+constexpr auto other_feature = [] {
+  std::array<std::int16_t, NnueArch::inputs> table{ };
+  for(int piece{ }; piece < PieceCount::all; ++piece)
+    for(int square{ }; square < 64; ++square)
+      table[static_cast<std::size_t>(NnueArch::feature(white, piece, square))] = static_cast<std::int16_t>(NnueArch::feature(black, piece, square));
+  return table;
+}();
+// it is its own inverse, so one table serves white and black to move
+static_assert([] {
+  for(std::size_t i{ }; i < other_feature.size(); ++i)
+    if(static_cast<std::size_t>(other_feature[static_cast<std::size_t>(other_feature[i])]) != i ||
+       other_feature[i ^ 7] != (other_feature[i] ^ 7))
+      return false;
+  return true;
+}());
+
+// Positions with their input features: first[i][0, count[i]) are the active inputs of
+// position i from the side to move's point of view; other_feature gives the other side's.
 struct Dataset {
-  std::vector<std::int16_t> side_to_move, other;
-  std::vector<std::uint32_t> first;
+  // filled by append, moved to `blocks` by load's merge
+  std::vector<std::int16_t> features;
+  // the features of one merged part each: never copied again while the data grows
+  std::vector<std::unique_ptr<std::int16_t[]>> blocks;
+  std::vector<const std::int16_t*> first;
   std::vector<std::uint8_t> count;
   // no castling rights: the position mirrored a<->h has the same value
   std::vector<std::uint8_t> mirrorable;
@@ -75,19 +96,17 @@ struct Dataset {
   std::vector<std::string> fens;
 
   [[nodiscard]] std::size_t size() const {
-    return first.size();
+    return count.size();
   }
 };
 
 void append(Dataset& data, const BoardState& state, const float white_score, const float white_result, const std::string& fen, const bool keep_fen) {
   const Colors side = state.side;
-  data.first.push_back(static_cast<std::uint32_t>(data.side_to_move.size()));
   int count{ };
   for(int piece{ }; piece < PieceCount::all; ++piece) {
     for(u64 bitboard = state.bitboards[piece]; bitboard; bitboard &= bitboard - 1) {
       const int square = std::countr_zero(bitboard);
-      data.side_to_move.push_back(static_cast<std::int16_t>(NnueArch::feature(side, piece, square)));
-      data.other.push_back(static_cast<std::int16_t>(NnueArch::feature(opponent(side), piece, square)));
+      data.features.push_back(static_cast<std::int16_t>(NnueArch::feature(side, piece, square)));
       ++count;
     }
   }
@@ -109,11 +128,14 @@ void load(const std::string& paths, const int threads, Dataset& training, Datase
 
   const auto merge = [](std::vector<Dataset>& parts, Dataset& out) {
     for(Dataset& part : parts) {
-      const auto offset = static_cast<std::uint32_t>(out.side_to_move.size());
-      for(const std::uint32_t first : part.first)
-        out.first.push_back(first + offset);
-      out.side_to_move.insert(out.side_to_move.end(), part.side_to_move.begin(), part.side_to_move.end());
-      out.other.insert(out.other.end(), part.other.begin(), part.other.end());
+      auto block = std::make_unique_for_overwrite<std::int16_t[]>(part.features.size());
+      std::copy(part.features.begin(), part.features.end(), block.get());
+      const std::int16_t* first = block.get();
+      for(const std::uint8_t count : part.count) {
+        out.first.push_back(first);
+        first += count;
+      }
+      out.blocks.push_back(std::move(block));
       out.count.insert(out.count.end(), part.count.begin(), part.count.end());
       out.mirrorable.insert(out.mirrorable.end(), part.mirrorable.begin(), part.mirrorable.end());
       out.score.insert(out.score.end(), part.score.begin(), part.score.end());
@@ -200,9 +222,11 @@ Batch make_batch(const Dataset& data, const std::vector<std::uint32_t>& order, c
     const std::uint32_t index = order[i];
     offsets.push_back(static_cast<std::int64_t>(stm.size()));
     const int flip = mirror_flip(data, index, mirror_epoch);
-    for(std::uint32_t j{ data.first[index] }; j < data.first[index] + data.count[index]; ++j) {
-      stm.push_back(data.side_to_move[j] ^ flip);
-      nstm.push_back(data.other[j] ^ flip);
+    const std::int16_t* features = data.first[index];
+    for(std::size_t j{ }; j < data.count[index]; ++j) {
+      const int feature = features[j] ^ flip;
+      stm.push_back(feature);
+      nstm.push_back(other_feature[static_cast<std::size_t>(feature)]);
     }
     target.push_back(target_of(data, index, lambda));
   }
@@ -362,9 +386,11 @@ public:
         float* acc = accumulators_.get() + i * 2 * hidden;
         std::copy_n(bias, hidden, acc);
         std::copy_n(bias, hidden, acc + hidden);
-        for(std::size_t j{ data.first[index] }; j < std::size_t{ data.first[index] } + data.count[index]; ++j) {
-          add_row(acc, weights + static_cast<std::size_t>(data.side_to_move[j] ^ flip) * hidden, hidden_);
-          add_row(acc + hidden, weights + static_cast<std::size_t>(data.other[j] ^ flip) * hidden, hidden_);
+        const std::int16_t* features = data.first[index];
+        for(std::size_t j{ }; j < data.count[index]; ++j) {
+          const auto feature = static_cast<std::size_t>(features[j] ^ flip);
+          add_row(acc, weights + feature * hidden, hidden_);
+          add_row(acc + hidden, weights + static_cast<std::size_t>(other_feature[feature]) * hidden, hidden_);
         }
         const float value = activated_dot(acc, output, 2 * hidden_) + output_bias;
         const float sigmoid = 1.0f / (1.0f + std::exp(-value));
@@ -406,9 +432,11 @@ public:
         const float* other = own + hidden;
         add_row(bias_gradient + from, own, columns);
         add_row(bias_gradient + from, other, columns);
-        for(std::size_t j{ data.first[index] }; j < std::size_t{ data.first[index] } + data.count[index]; ++j) {
-          add_row(feature_gradient + static_cast<std::size_t>(data.side_to_move[j] ^ flip) * hidden + from, own, columns);
-          add_row(feature_gradient + static_cast<std::size_t>(data.other[j] ^ flip) * hidden + from, other, columns);
+        const std::int16_t* features = data.first[index];
+        for(std::size_t j{ }; j < data.count[index]; ++j) {
+          const auto feature = static_cast<std::size_t>(features[j] ^ flip);
+          add_row(feature_gradient + feature * hidden + from, own, columns);
+          add_row(feature_gradient + static_cast<std::size_t>(other_feature[feature]) * hidden + from, other, columns);
         }
       }
       for(std::size_t i = from; i < to; ++i) {
