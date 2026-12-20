@@ -58,10 +58,11 @@ for f in "${files[@]}"; do
   printf '  %12d  %s\n' "$n" "$f"
 done
 millions=$(awk -v n="$total" 'BEGIN { printf "%.1f", n / 1e6 }')
-# measured: 2.3 GB per 17.9 M positions; net5a 966 s per epoch on 44.8 M (24 threads, turbo off)
+# measured: 2.3 GB per 17.9 M positions; 10 s per epoch on 3.4 M (2026-12-20, 24 threads, turbo off;
+# 74 s before the trainer computed its steps directly)
 echo "total $millions M positions; memory ≈ $(awk -v m="$millions" 'BEGIN { printf "%.0f", m * 0.13 + 2 }') GB" \
      "(available $(awk '/MemAvailable/ { printf "%.0f", $2 / 1048576 }' /proc/meminfo) GB);" \
-     "time ≈ $(awk -v m="$millions" -v e="$EPOCHS" 'BEGIN { printf "%.1f", m * 21.6 * e / 3600 }') h for $EPOCHS epochs"
+     "time ≈ $(awk -v m="$millions" -v e="$EPOCHS" 'BEGIN { printf "%.1f", m * 3.1 * e / 3600 }') h for $EPOCHS epochs"
 # Dataset::first is uint32 over ~34 features a position
 (( total < 115000000 )) || die "more than 115 M positions overflow the trainer's uint32 feature index"
 
