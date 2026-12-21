@@ -11,6 +11,8 @@
 #   R6_GLOB="$NNUE_DATA/r6/chunk_*.txt" (the armies round, gen.sh WIDE_SHARE / MIXED_SHARE / WALL_SHARE / ANY_SHARE)
 #   R7_GLOB="$NNUE_DATA/r7/chunk_*.txt" R7C_GLOB="$NNUE_DATA/r7c/chunk_*.txt" (gen.sh CLASSIC_SHARE=1)
 #   EPOCHS=20 THREADS=24 LAMBDA=0.75 SEED=1 HIDDEN=768 DECAY=0.3 MIRROR=1 YES=1 PREPARE=1
+#   INIT=$NETS_DIR/net8.nnue.pt (fine-tune: start from a finished network's float weights, same HIDDEN;
+#   give it all the data, old and new, or it forgets) RATE=1e-3 (starting rate; lower it for fine-tuning)
 # The defaults are net6's recipe (r4o + r6) plus rounds 5 and 7 where they exist. A glob
 # that matches nothing is skipped, so a round missing from $NNUE_DATA is left out silently:
 # check the file list printed below. (net5a's n3d7 and r4's chunks were deleted 2026-11-21.)
@@ -29,7 +31,8 @@ else
   [[ ! -e "$OUT" ]] || die "$OUT exists"
 fi
 EPOCHS="${EPOCHS:-20}" LAMBDA="${LAMBDA:-0.75}" SEED="${SEED:-1}" HIDDEN="${HIDDEN:-768}"
-DECAY="${DECAY:-0.3}" MIRROR="${MIRROR:-1}"
+DECAY="${DECAY:-0.3}" MIRROR="${MIRROR:-1}" INIT="${INIT:-}" RATE="${RATE:-0.001}"
+[[ -z "$INIT" ]] || need_file "$INIT"
 
 need_file "$TRAIN"
 check_release
@@ -67,7 +70,7 @@ echo "total $millions M positions; memory ≈ $memory GB (available $available G
      "time ≈ $(awk -v m="$millions" -v e="$EPOCHS" 'BEGIN { printf "%.1f", m * 3.1 * e / 3600 }') h for $EPOCHS epochs"
 (( memory <= available )) || die "not enough memory: ≈ $memory GB needed, $available GB available"
 
-echo "$TRAIN -> $OUT: epochs $EPOCHS, threads $THREADS, lambda $LAMBDA, seed $SEED, hidden $HIDDEN, decay $DECAY, mirror $MIRROR"
+echo "$TRAIN -> $OUT: epochs $EPOCHS, threads $THREADS, lambda $LAMBDA, seed $SEED, hidden $HIDDEN, decay $DECAY, mirror $MIRROR, rate $RATE${INIT:+, from $INIT}"
 if [[ "${YES:-0}" != 1 ]]; then
   read -r -p "start? [y/N] " answer
   [[ "$answer" == [yY]* ]] || exit 0
@@ -79,5 +82,5 @@ echo "started $(date '+%F %T'), log $LOG"
 # a resumed run appends to the log of the interrupted one
 tee_args=("$LOG")
 (( RESUME )) && tee_args=(-a "$LOG")
-"$TRAIN" "$data_list" "$OUT" "$EPOCHS" "$THREADS" "$LAMBDA" "$SEED" "$HIDDEN" "$DECAY" "$MIRROR" 2>&1 | tee "${tee_args[@]}"
+"$TRAIN" "$data_list" "$OUT" "$EPOCHS" "$THREADS" "$LAMBDA" "$SEED" "$HIDDEN" "$DECAY" "$MIRROR" "${INIT:--}" "$RATE" 2>&1 | tee "${tee_args[@]}"
 echo "finished $(date '+%F %T')"

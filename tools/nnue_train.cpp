@@ -1,6 +1,6 @@
 // Trains the NNUE network (Nnue.h) on self-play data from `maharajah_texel gen`.
 //
-//   maharajah_nnue_train DATA[,DATA...] OUT.nnue [epochs] [threads] [lambda] [seed] [hidden] [decay] [mirror]
+//   maharajah_nnue_train DATA[,DATA...] OUT.nnue [epochs] [threads] [lambda] [seed] [hidden] [decay] [mirror] [init] [rate]
 //   maharajah_nnue_train check DATA[,DATA...] [threads] [hidden] [WEIGHTS.pt]
 //     the direct gradient computation (FastStep) against libtorch's, and the time of both
 //     DATA lines are "FEN;score;result" (score and result from white's point of view).
@@ -12,6 +12,9 @@
 //     The rate drops tenfold over the last `decay` share of the epochs (default 0.3).
 //     mirror 1: a training position without castling rights is mirrored a<->h with
 //     probability 1/2 in each epoch (castling is the only file-asymmetric rule).
+//     init: a float network (an earlier run's OUT.nnue.pt, same hidden) to start from instead of
+//     random weights, to fine-tune a finished network on more data; "-" or none: random.
+//     rate: the starting learning rate (default 1e-3; lower it when fine-tuning).
 //     Writes OUT.nnue after every epoch and the float network to OUT.nnue.pt at the end.
 //     Checkpoint: after every epoch OUT.nnue.ckpt holds the float network, AdamW's state
 //     and the epoch. A run with an existing checkpoint continues after its epoch (the
@@ -657,6 +660,8 @@ void correct_quantization_shift(Network& network, const Dataset& validation, con
   print_quantization("output bias corrected", quantization_error(network, validation, path, 1));
 }
 
+constexpr double default_rate{ 1e-3 };
+
 // The run's settings and training size: a checkpoint resumes only the same run.
 using Settings = std::vector<double>;
 
@@ -698,7 +703,7 @@ int load_checkpoint(Network& network, torch::optim::AdamW& optimizer, const Sett
 }
 
 int run(const std::string& data_paths, const std::string& out_path, const int epochs, const int threads, const float lambda, const unsigned seed, const int hidden,
-        const double decay, const bool mirror) {
+        const double decay, const bool mirror, const std::string& init, const double start_rate) {
   torch::set_num_threads(threads);
   torch::manual_seed(seed);
 
@@ -710,7 +715,20 @@ int run(const std::string& data_paths, const std::string& out_path, const int ep
   }
 
   Network network(hidden);
-  constexpr double start_rate{ 1e-3 };
+  if(!init.empty()) {
+    try {
+      torch::load(network, init);
+    } catch(const std::exception& error) {
+      std::cerr << "cannot read " << init << ": " << error.what() << '\n';
+      return 1;
+    }
+    if(network->feature_weights.sizes() != torch::IntArrayRef{ NnueArch::inputs, hidden } ||
+       network->output_weights.sizes() != torch::IntArrayRef{ 2 * hidden, 1 }) {
+      std::cerr << init << " is not a network with hidden " << hidden << '\n';
+      return 1;
+    }
+    std::cerr << "starting from " << init << '\n';
+  }
   torch::optim::AdamW optimizer(network->parameters(), torch::optim::AdamWOptions(start_rate).weight_decay(0.0));
 
   FastStep fast(network, threads);
@@ -719,8 +737,13 @@ int run(const std::string& data_paths, const std::string& out_path, const int ep
   std::iota(order.begin(), order.end(), 0u);
 
   const std::string checkpoint = out_path + ".ckpt";
-  const Settings settings{ static_cast<double>(epochs), lambda, static_cast<double>(seed), static_cast<double>(hidden), decay,
+  Settings settings{ static_cast<double>(epochs), lambda, static_cast<double>(seed), static_cast<double>(hidden), decay,
                            mirror ? 1.0 : 0.0, static_cast<double>(training.size()), static_cast<double>(validation.size()) };
+  // only when used, so that checkpoints of plain runs stay valid
+  if(!init.empty() || start_rate != default_rate) {
+    settings.push_back(init.empty() ? 0.0 : static_cast<double>(std::filesystem::file_size(init)));
+    settings.push_back(start_rate);
+  }
   int done{ };
   if(std::filesystem::exists(checkpoint)) {
     done = load_checkpoint(network, optimizer, settings, checkpoint);
@@ -772,7 +795,7 @@ int main(const int argc, char** argv) {
   if(argc >= 3 && std::string(argv[1]) == "check")
     return run_check(argv[2], argc > 3 ? std::stoi(argv[3]) : 8, argc > 4 ? std::stoi(argv[4]) : 768, argc > 5 ? argv[5] : "");
   if(argc < 3) {
-    std::cerr << "usage: " << argv[0] << " DATA[,DATA...] OUT.nnue [epochs] [threads] [lambda] [seed] [hidden] [decay] [mirror]\n"
+    std::cerr << "usage: " << argv[0] << " DATA[,DATA...] OUT.nnue [epochs] [threads] [lambda] [seed] [hidden] [decay] [mirror] [init] [rate]\n"
               << "       " << argv[0] << " check DATA[,DATA...] [threads] [hidden] [WEIGHTS.pt]\n";
     return 2;
   }
@@ -783,9 +806,15 @@ int main(const int argc, char** argv) {
   const int hidden = argc > 7 ? std::stoi(argv[7]) : 256;
   const double decay = argc > 8 ? std::clamp(std::stod(argv[8]), 0.05, 1.0) : 0.3;
   const bool mirror = argc > 9 && std::stoi(argv[9]) != 0;
+  const std::string init = argc > 10 && std::string(argv[10]) != "-" ? argv[10] : "";
+  const double rate = argc > 11 ? std::stod(argv[11]) : default_rate;
+  if(!(rate > 0 && rate <= 0.1)) {
+    std::cerr << "rate must be in (0, 0.1]\n";
+    return 2;
+  }
   if(hidden <= 0 || hidden % 32 != 0 || hidden > NnueArch::max_hidden) {
     std::cerr << "hidden must be a multiple of 32 up to " << NnueArch::max_hidden << '\n';
     return 2;
   }
-  return run(argv[1], argv[2], epochs, threads, lambda, seed, hidden, decay, mirror);
+  return run(argv[1], argv[2], epochs, threads, lambda, seed, hidden, decay, mirror, init, rate);
 }
