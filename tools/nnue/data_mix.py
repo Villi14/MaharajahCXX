@@ -5,7 +5,7 @@ Every line of the data is "FEN;score;result". The FEN tells the kind of game:
   orthodox against orthodox  (the start position)
   orthodox against variant   (gen MIXED_SHARE)
   variant against variant    (gen ANY_SHARE, WIDE_SHARE, CUSTOM_SHARE)
-Engine 1.x wrote it in field 7: none / "-", "V" or "v", "Vv". Engine 2.0 writes H. G. Muller's
+Engine 1.7 and earlier wrote it in field 7: none / "-", "V" or "v", "Vv". Engine 1.8 writes H. G. Muller's
 form (D / d pawns, the promotion list in field 7); there a side counts as variant if it
 promotes to M, C, A, holds one of them or has a D / d off its home rank. A variant army of
 orthodox pieces whose pawns have all left their start squares reads as orthodox: shares

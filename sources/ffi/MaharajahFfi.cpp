@@ -96,7 +96,7 @@ void apply_rules_profile(Engine& live, const int rules_profile, const bool rules
 
   if(rules_profile == mah_rules_variant) {
     // the variant draw rules and no castling; the unmoved pawns stay as the FEN gave
-    // them; without field 7 both sides promote to the compound pieces (the 1.x meaning)
+    // them; without field 7 both sides promote to the compound pieces (the meaning up to 1.7)
     state.standard_rules = false;
     state.castle = 0;
     if(!rules_field)

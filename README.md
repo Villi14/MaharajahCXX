@@ -29,7 +29,7 @@ The compound pieces:
 - `C` / `c` — Chancellor (rook + knight)
 - `M` / `m` — Amazon / "Maharajah" (queen + knight)
 
-Rules are decided per side, and the FEN carries them in H. G. Muller's form (since 2.0.0):
+Rules are decided per side, and the FEN carries them in H. G. Muller's form (since 1.8.0):
 
 - `D` / `d` in the placement — a pawn that has never moved and so may still double-step,
   from whatever rank its army started on. A plain `P` / `p` may not.
@@ -40,7 +40,7 @@ Rules are decided per side, and the FEN carries them in H. G. Muller's form (sin
 
 Ordinary chess is written in the usual six fields. Without field 7 a side with `D` / `d`
 double-steps by them and a side without by rank 2 / 7; a side promotes to A/C/M if it holds
-one of them. The 1.x form is still read: field 7 `V` / `v` / `-` (the sides playing
+one of them. The form of 1.7 and earlier is still read: field 7 `V` / `v` / `-` (the sides playing
 variant rules: A/C/M promotion, no castling) and field 8 (those sides' unmoved pawns,
 e.g. `c3e3`).
 

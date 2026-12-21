@@ -4,11 +4,11 @@ Plan of 2026-12-18. State: the generator is ready (`CHESS960_SHARE`); **no data 
 nothing trained yet**. Runs on the training machine (Ubuntu, `~/nnue-data`); the owner starts
 generation and training. How round r6 and net6 were made: [NET6_ENDGAME.md](NET6_ENDGAME.md).
 
-**Optional.** Engine 2.0.0 ships with net6, and nothing waits on net7.
+**Optional.** Engine 1.8.0 ships with net6, and nothing waits on net7.
 
 ## Why
 
-- Chess960 is new in 2.0.0, and no earlier round has a Chess960 start. How net6 plays there
+- Chess960 is new in 1.8.0, and no earlier round has a Chess960 start. How net6 plays there
   has not been measured. After the opening the positions look like ordinary ones, so a large
   weakness is not expected.
 - More data has been the largest source of strength so far. The gain of this round cannot be
@@ -16,9 +16,9 @@ generation and training. How round r6 and net6 were made: [NET6_ENDGAME.md](NET6
 
 Not reasons:
 - H. G. Muller's pending answer about the FEN. The network sees pieces on squares, not the
-  text of a FEN, and engine 2.0.0 reads the 1.x form too, so r4o and r6 stay usable. Other
+  text of a FEN, and engine 1.8.0 reads the form of 1.7 and earlier too, so r4o and r6 stay usable. Other
   letters or fields need no retraining; other rules of play might.
-- The promotion rule of 2.0.0 (M, C, A only for an army that starts with one). r6 was played
+- The promotion rule of 1.8.0 (M, C, A only for an army that starts with one). r6 was played
   under the old one. The effect is expected to be small: the search applies the rules, the
   network only scores positions.
 
@@ -54,7 +54,7 @@ usual start.
 ## Steps
 
 1. Build and check. The rebuild is required: a generator from before 2026-12-18 silently ignores
-   `CHESS960_SHARE` (ordinary starts instead), and a 1.x trainer rejects most lines in the 2.0.0 FEN:
+   `CHESS960_SHARE` (ordinary starts instead), and a 1.7 trainer rejects most lines in the 1.8.0 FEN:
    ```sh
    cd ~/MaharajahCXX && git pull     # a branch or main that has tools/nnue/NET7.md
    cmake --build build-release -j
@@ -82,7 +82,7 @@ usual start.
    Run it again with fewer hours to add more; it continues after the last chunk. `SEED_BASE`
    must differ from r6's (50000), or the starts repeat.
    Then r7c, ~3 M positions (0.6 h): both sides a free army of Q, R, B, N and pawns only. Since
-   2.0.0 such an army never promotes to M, C, A; r6 played the same armies under the old rule.
+   1.8.0 such an army never promotes to M, C, A; r6 played the same armies under the old rule.
    It needs a generator from 2026-12-20 or later (an older one ignores `CLASSIC_SHARE`). `train.sh`
    checks that the total of all rounds fits in memory:
    ```sh
@@ -105,6 +105,6 @@ usual start.
 
 - `tools/match.py` draws only the usual start and generated armies, so there is no match from
   Chess960 starts yet. The frozen tool of `match_nets.sh` predates Chess960 castling; such a
-  match needs a 2.0.0 build on both sides.
+  match needs a 1.8.0 build on both sides.
 - The monorepo's copy of these sources (`Maharajah_ffi/src`) gets the new start with the next
   engine sync. The app does not use it.
