@@ -78,16 +78,12 @@ void Search::reset() {
   reported_nodes_ = 0;
   if(!helper_)
     engine_.time_control.stopped = false;
-  follow_pv_ = false;
-  score_pv_ = false;
   ply_ = 0;
   root_repetition_index_ = board_.repetition_index;
 
-  killer_moves_ = { };
-  history_moves_ = { };
+  history_ = { };
   static_evals_.fill(no_static_eval);
-  pv_table_ = { };
-  pv_length_ = { };
+  pv_ = { };
   root_moves_ = { };
 }
 
@@ -169,8 +165,8 @@ void Search::print_xboard_info(std::ostream& out, const int score, const int dep
   const int xboard_score = mate_in > 0 ? 100000 + mate_in : mate_in < 0 ? -100000 + mate_in : score;
 
   out << depth << ' ' << xboard_score << ' ' << elapsed / 10 << ' ' << nodes;
-  for(int count{ }; count < pv_length_[0]; ++count)
-    out << ' ' << Board::move_to_string(pv_table_[0][count]);
+  for(const Move move : pv_.line())
+    out << ' ' << Board::move_to_string(move);
   out << '\n' << std::flush;
 }
 
@@ -182,8 +178,8 @@ void Search::print_uci_info(std::ostream& out, const int score, const int depth,
   out << " depth " << depth << " nodes " << nodes << " nps " << nodes * 1000 / static_cast<u64>(std::max(elapsed, 1)) << " hashfull "
       << engine_.transposition_table.hashfull() << " time " << elapsed << " pv ";
 
-  for(int count{ }; count < pv_length_[0]; ++count)
-    out << Board::move_to_string(pv_table_[0][count]) << ' ';
+  for(const Move move : pv_.line())
+    out << Board::move_to_string(move) << ' ';
 
   out << '\n' << std::flush;
 }
@@ -208,7 +204,7 @@ void Search::AspirationWindow::center_on(const int score) {
 
 int Search::search_iteration(AspirationWindow& window, const int depth) {
   while(true) {
-    follow_pv_ = true;
+    pv_.follow(true);
     const int score = negamax(window.alpha, window.beta, depth);
     if(stopped() || !window.widen(score))
       return score;
@@ -234,7 +230,7 @@ SearchResult Search::run(const int depth, std::ostream* info) {
     result.score = score;
     result.depth = current_depth;
 
-    if(info && pv_length_[0])
+    if(info && !pv_.line().empty())
       print_info(*info, score, current_depth, static_cast<int>(now_ms() - start));
 
     if(helper_)
@@ -268,7 +264,7 @@ void Search::search_one_ply(SearchResult& result) {
   time.stoptime = now_ms() + limit;
   time.stopped = false;
 
-  follow_pv_ = false;
+  pv_.follow(false);
   const int score = negamax(-infinity, infinity, 1);
   if(!stopped()) {
     result.score = score;
@@ -405,21 +401,9 @@ int Search::null_move_score(const int beta, const int depth) {
   return score;
 }
 
-void Search::update_pv(const Move move) {
-  pv_table_[ply_][ply_] = move;
-  for(int next_ply{ ply_ + 1 }; next_ply < pv_length_[ply_ + 1]; ++next_ply)
-    pv_table_[ply_][next_ply] = pv_table_[ply_ + 1][next_ply];
-  pv_length_[ply_] = pv_length_[ply_ + 1];
-}
-
 void Search::reward_quiet_cutoff(const Move move, const int depth, const std::span<const Move> failed_quiet_moves) {
-  killer_moves_[1][ply_] = killer_moves_[0][ply_];
-  killer_moves_[0][ply_] = move;
-
-  const int bonus = std::min(engine_.search_config.history_bonus_scale * depth * depth, history_limit / 4);
-  update_history(move, bonus);
-  for(const Move failed_move : failed_quiet_moves)
-    update_history(failed_move, -bonus);
+  const int bonus = std::min(engine_.search_config.history_bonus_scale * depth * depth, MoveHistory::limit / 4);
+  history_.reward_cutoff(ply_, move, bonus, failed_quiet_moves);
 }
 
 bool Search::is_improving(const int static_eval) const {
@@ -506,7 +490,7 @@ int Search::search_move(const Node& node, const int alpha, const int beta, const
 // Fail-soft negamax alpha-beta with principal variation search: the first move gets the
 // full window, later ones a null window that only proves them no better than alpha.
 int Search::negamax(int alpha, const int beta, const int depth) {
-  pv_length_[ply_] = ply_;
+  pv_.start_node(ply_);
   if(ply_ == 0)
     root_moves_.count = 0;
 
@@ -576,10 +560,7 @@ int Search::negamax(int alpha, const int beta, const int depth) {
   MoveList moves_list;
   board_.generate_moves(moves_list);
 
-  if(follow_pv_)
-    enable_pv_scoring(moves_list);
-
-  sort_moves(moves_list, hash_entry.move, true);
+  sort_moves(moves_list, { .pv_move = pv_.followed_move(ply_, moves_list), .hash_move = hash_entry.move, .see_order = true });
 
   const int late_limit = late_move_limit(node);
   HashFlag hash_flag = HashFlag::alpha;
@@ -629,7 +610,7 @@ int Search::negamax(int alpha, const int beta, const int depth) {
       hash_flag = HashFlag::exact;
       best_move = move;
       alpha = score;
-      update_pv(move);
+      pv_.update(ply_, move);
 
       // fail-soft beta cutoff
       if(score >= beta) {
@@ -681,7 +662,7 @@ int Search::quiescence(int alpha, int beta) {
 
   MoveList moves_list;
   board_.generate_moves(moves_list, TypeMove::only_captures);
-  sort_moves(moves_list);
+  sort_moves(moves_list, { });
 
   const int see_margin = engine_.search_config.quiescence_see_prune_margin;
 
@@ -713,13 +694,6 @@ int Search::quiescence(int alpha, int beta) {
   return best_score;
 }
 
-// History with gravity: an entry moves towards +-history_limit by a step that shrinks
-// as it gets closer, so it stays bounded and below the killer move scores.
-void Search::update_history(const Move move, const int bonus) {
-  int& entry = history_moves_[move.piece()][move.target()];
-  entry += bonus - entry * std::abs(bonus) / history_limit;
-}
-
 int Search::score_capture(const Move move, const int promotion_bonus, const bool see_order) {
   // en passant victims are not on the target square; they count as pawns
   const Pieces victim = board_.state.piece_on(move.target(), opponent(board_.state.side));
@@ -733,51 +707,37 @@ int Search::score_capture(const Move move, const int promotion_bonus, const bool
   return MoveOrder::capture + order;
 }
 
-int Search::score_move(const Move move, const Move hash_move, const bool see_order) {
+int Search::score_move(const Move move, const OrderingHints& hints) {
   int promotion_bonus{ };
   if(move.is_promotion())
     promotion_bonus = MoveOrder::promotion_bonus + Evaluation::piece_value[move.promoted()];
 
-  // checked before the hash move, though it scores below it; only the first match counts
-  if(score_pv_ && pv_table_[0][ply_] == move) {
-    score_pv_ = false;
+  // checked before the hash move, though it scores below it
+  if(move == hints.pv_move)
     return MoveOrder::pv_move;
-  }
-
-  if(move == hash_move)
+  if(move == hints.hash_move)
     return MoveOrder::hash_move;
 
   if(move.is_capture())
-    return score_capture(move, promotion_bonus, see_order);
+    return score_capture(move, promotion_bonus, hints.see_order);
 
   if(promotion_bonus > 0)
     return MoveOrder::quiet_promotion + promotion_bonus;
-  if(killer_moves_[0][ply_] == move)
+  if(history_.is_first_killer(ply_, move))
     return MoveOrder::first_killer;
-  if(killer_moves_[1][ply_] == move)
+  if(history_.is_second_killer(ply_, move))
     return MoveOrder::second_killer;
-  return history_moves_[move.piece()][move.target()];
+  return history_.score(move);
 }
 
-void Search::sort_moves(MoveList& moves_list, const Move hash_move, const bool see_order) {
+void Search::sort_moves(MoveList& moves_list, const OrderingHints& hints) {
   std::array<int, Limits::max_moves> move_scores;
   const std::size_t count = moves_list.size();
 
   for(std::size_t i{ }; i < count; ++i)
-    move_scores[i] = score_move(moves_list[i], hash_move, see_order);
+    move_scores[i] = score_move(moves_list[i], hints);
 
   sort_by_score(std::span(moves_list.moves).first(count), std::span(move_scores).first(count));
-}
-
-void Search::enable_pv_scoring(const MoveList& moves_list) {
-  follow_pv_ = false;
-
-  for(const Move move : moves_list) {
-    if(pv_table_[0][ply_] == move) {
-      score_pv_ = true;
-      follow_pv_ = true;
-    }
-  }
 }
 
 void Search::RootMoves::sort() {
@@ -788,20 +748,12 @@ void Search::RootMoves::sort() {
 // Score of a root move from a fresh shallow search (it shares the hash table and
 // move-ordering tables with the main search).
 int Search::verify_root_candidate_score(const Move move) {
-  const bool saved_follow_pv = follow_pv_;
-  const bool saved_score_pv = score_pv_;
-  int score = -infinity;
+  if(!make_move(move))
+    return -infinity;
 
-  if(make_move(move)) {
-    follow_pv_ = false;
-    score_pv_ = false;
-    score = -negamax(-infinity, infinity, 1);
-    unmake_move();
-  }
-
-  follow_pv_ = saved_follow_pv;
-  score_pv_ = saved_score_pv;
-
+  pv_.follow(false);
+  const int score = -negamax(-infinity, infinity, 1);
+  unmake_move();
   return score;
 }
 
@@ -847,7 +799,7 @@ Move Search::select_non_repeating_root_move(const Move best_move) {
 Move Search::first_legal_move() {
   MoveList moves_list;
   board_.generate_moves(moves_list);
-  sort_moves(moves_list);
+  sort_moves(moves_list, { });
   for(const Move move : moves_list) {
     if(!make_move(move))
       continue;

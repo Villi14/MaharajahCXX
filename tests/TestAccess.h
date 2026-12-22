@@ -30,7 +30,7 @@ struct SearchTestAccess {
   static MoveList sorted_moves(Search& search, const bool see_order) {
     MoveList moves;
     search.board_.generate_moves(moves);
-    search.sort_moves(moves, no_move, see_order);
+    search.sort_moves(moves, { .see_order = see_order });
     return moves;
   }
 };

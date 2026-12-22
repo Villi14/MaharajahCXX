@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Engine.h"
+#include "MoveHistory.h"
+#include "PrincipalVariation.h"
 
 #include <memory>
 #include <ostream>
@@ -92,9 +94,17 @@ class Search {
     // a capture that loses material by SEE, plus MVV-LVA: after every quiet move
     static constexpr int losing_capture{ -40000 };
   };
-  // history scores stay within +-history_limit, below the killer moves
-  static constexpr int history_limit{ 7000 };
-  static_assert(history_limit < MoveOrder::second_killer);
+  static_assert(MoveHistory::limit < MoveOrder::second_killer);
+
+  // What sort_moves knows about a node's moves besides their history.
+  struct OrderingHints {
+    // the previous iteration's move here, no_move off its line
+    Move pv_move{ };
+    // the move of the hash table, no_move if none
+    Move hash_move{ };
+    // captures that lose material by SEE go after the quiet moves
+    bool see_order{ };
+  };
 
   // The root moves of the current iteration with their scores, for picking the move
   // to play (anti-repetition, weaker skill levels).
@@ -206,19 +216,14 @@ class Search {
   [[nodiscard]] bool zugzwang_prone() const;
   // score after passing the turn, from a reduced null-window search at beta
   int null_move_score(int beta, int depth);
-  // makes `move` followed by the child's line the principal variation from this ply
-  void update_pv(Move move);
   // killer moves and history after the quiet `move` caused a beta cutoff, with a
   // malus for the quiet moves searched before it
   void reward_quiet_cutoff(Move move, int depth, std::span<const Move> failed_quiet_moves);
 
-  void update_history(Move move, int bonus);
-  // `hash_move` (from the hash table, no_move if none) is searched first
-  [[nodiscard]] int score_move(Move move, Move hash_move, bool see_order);
+  [[nodiscard]] int score_move(Move move, const OrderingHints& hints);
   [[nodiscard]] int score_capture(Move move, int promotion_bonus, bool see_order);
-  // with `see_order`, captures that lose material by SEE go after the quiet moves
-  void sort_moves(MoveList& moves_list, Move hash_move = no_move, bool see_order = false);
-  void enable_pv_scoring(const MoveList& moves_list);
+  // best move first; without hints by captures, killers and history alone
+  void sort_moves(MoveList& moves_list, const OrderingHints& hints);
 
   int verify_root_candidate_score(Move move);
   bool root_move_repeats_position(Move move);
@@ -246,15 +251,11 @@ class Search {
   int ply_{ };
   // the board's repetition_index at the root: later entries are the searched line
   int root_repetition_index_{ };
-  bool follow_pv_{ };
-  bool score_pv_{ };
-  std::array<std::array<Move, Limits::max_ply + 1>, 2> killer_moves_{ };
-  std::array<std::array<int, BoardGeometry::squares>, PieceCount::all> history_moves_{ };
+  PrincipalVariation pv_{ };
+  MoveHistory history_{ };
   // static evaluation of the node at each ply of the line, no_static_eval in check
   static constexpr int no_static_eval{ -infinity - 1 };
   std::array<int, Limits::max_ply + 1> static_evals_{ };
-  std::array<int, Limits::max_ply + 1> pv_length_{ };
-  std::array<std::array<Move, Limits::max_ply + 1>, Limits::max_ply + 1> pv_table_{ };
   RootMoves root_moves_{ };
   // set when the engine evaluates with a loaded network; accumulators by ply
   const Nnue* nnue_{ };
