@@ -44,27 +44,39 @@ Submit 1.4.0, never 1.3.1: at 40/15 1.3.1 would lose about one game in five on t
 
 ## Lists that already test Maharajah
 
+### CCRL
+
+- **CCRL Blitz** (2' + 1"): version 1.3.2, **3033** ± 24 after 478 games, one core
+  ([page](https://computerchess.org.uk/404/cgi/engine_details.cgi?print=Details&each_game=1&eng=Maharajah%201.3.2%2064-bit#Maharajah_1_3_2_64-bit)).
+- **CCRL 40/15**: version 1.7.0, **3127** ± 25 after 356 games (+100 −102 =154, 49.7 %),
+  rank 268, games up to 2026-12-18 ([page](https://computerchess.org.uk/4040/cgi/engine_details.cgi?print=Details&each_game=0&eng=Maharajah%201.7.0%2064-bit#Maharajah_1_7_0_64-bit)).
+  The page gives the author's country as Russia.
+
 ### Computer Chess Index (CCI)
 
 [CCI](https://github.com/computer-chess-index/cci) is a rating list run by one person, who
 follows new releases on GitHub (they starred the repository) and tests them without being
-asked. Maharajah's page: [engines/Maharajah.md](https://github.com/computer-chess-index/cci/blob/main/engines/Maharajah.md).
+asked. Maharajah's page: [EngineDetails](https://computer-chess-index.github.io/cci/EngineDetails.html?engine=Maharajah) (data:
+[engines/Maharajah.json](https://github.com/computer-chess-index/cci/blob/main/engines/Maharajah.json)).
 
-Ratings as of 2026-11-21, one thread, Intel Core Ultra 7 265T (1.50 GHz), E-core:
+Ratings as of 2026-12-22, one thread, Intel Core Ultra 7 265T (1.50 GHz), E-core / P-core.
+CCI recomputes its whole list, so older versions' figures change between updates (1.4.0 on
+the E-core was 2553 / 2866 / 2948 on 2026-11-21):
 
-| Version | STC 8+0.08s | LTC 60+0.6s | VLTC 2'24"+1.12s |
+| Version | STC 8+0.08s E / P | LTC 60+0.6s E / P | VLTC 2'24"+1.12s E / P |
 |---|---|---|---|
-| 1.3.2 | 2394 | 2726 | 2898 |
-| 1.4.0 | 2553 | 2866 | 2948 |
-| 1.4.1 | 2595 | 2878 | 3029 |
-
-On the P-core of the same CPU, 1.4.1 has 2614 / 2882 / 2928.
+| 1.3.2 | 2345 / 2399 | 2672 / 2851 | 2847 / 2784 |
+| 1.4.0 | 2500 / 2623 | 2812 / 2928 | 2900 / 3004 |
+| 1.4.1 | 2543 / 2641 | 2827 / 2904 | 2955 / 3002 |
+| 1.5.0 | 2527 / 2618 | 2835 / 2938 | 2932 / 3032 |
+| 1.6.0 | 2529 / 2676 | 2777 / 2927 | 2928 / 2978 |
+| 1.7.0 | 2562 / 2673 | 2816 / 2938 | 2915 / 3005 |
 
 - The scale is CCI's own. BayesElo is anchored to a random mover at 0, and the result is
   multiplied by 1.35. The author writes that the scale is compressed and not yet calibrated
   against CCRL, so these figures are not comparable with our CCRL estimate in STRENGTH.md.
 - All three time controls play in one tournament, so the columns are comparable with each
-  other: 1.4.1 gains about 430 from STC to VLTC.
+  other: 1.4.1 gains about 410 from STC to VLTC on the E-core.
 - Conditions: cutechess-cli, book `8moves_v3`, no pondering, one thread.
 - New versions can also be submitted through the "Submit new version" link on the engine page.
 - CCI accepts a voluntary declaration of AI use in an engine's development (an issue

@@ -19,7 +19,7 @@ created yet.
    `* [[Maharajah]] by [[Oleksandr Velykotskyi]]`
 4. Optional: add `* [[Maharajah]]` under "See also" on the [[BBC]] page, as is done for
    other engines derived from it.
-5. When CCRL or CEGT publish a rating, add it under "External Links → Rating Lists".
+5. When CCRL or CEGT publish a new version, update "External Links → Rating Lists".
 
 ## Wiki text
 
@@ -73,6 +73,10 @@ Version 1.0.0 was the first release on GitHub, in October 2026 <ref>[https://git
 ==Chess Engine==
 * [https://github.com/Villi14/MaharajahCXX GitHub - Villi14/MaharajahCXX]
 * [https://github.com/Villi14/MaharajahCXX/releases Releases · Villi14/MaharajahCXX · GitHub]
+==Rating Lists==
+* [https://computerchess.org.uk/404/cgi/engine_details.cgi?print=Details&each_game=1&eng=Maharajah%201.3.2%2064-bit#Maharajah_1_3_2_64-bit Maharajah 1.3.2] in [[CCRL]] Blitz
+* [https://computerchess.org.uk/4040/cgi/engine_details.cgi?print=Details&each_game=0&eng=Maharajah%201.7.0%2064-bit#Maharajah_1_7_0_64-bit Maharajah 1.7.0] in [[CCRL]] 40/15
+* [https://computer-chess-index.github.io/cci/EngineDetails.html?engine=Maharajah Maharajah] in the Computer Chess Index
 
 =References=
 <references />

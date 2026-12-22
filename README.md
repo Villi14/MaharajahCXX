@@ -21,7 +21,11 @@ engine plays at about 3075 on the CCRL Blitz scale (version 1.4.0, one thread, t
 build; `x64-avx2` is about 18 % faster and somewhat stronger); the levels
 and how they were measured are in [STRENGTH.md](STRENGTH.md).
 On the official CCRL Blitz list version 1.3.2 is rated **3033** ± 24 after 478 games, one core:
-[Maharajah 1.3.2 on CCRL](https://computerchess.org.uk/404/cgi/engine_details.cgi?print=Details&each_game=1&eng=Maharajah%201.3.2%2064-bit#Maharajah_1_3_2_64-bit).
+[Maharajah 1.3.2 on CCRL Blitz](https://computerchess.org.uk/404/cgi/engine_details.cgi?print=Details&each_game=1&eng=Maharajah%201.3.2%2064-bit#Maharajah_1_3_2_64-bit).
+On CCRL 40/15 version 1.7.0 is rated **3127** ± 25 after 356 games:
+[Maharajah 1.7.0 on CCRL 40/15](https://computerchess.org.uk/4040/cgi/engine_details.cgi?print=Details&each_game=0&eng=Maharajah%201.7.0%2064-bit#Maharajah_1_7_0_64-bit).
+The [Computer Chess Index](https://computer-chess-index.github.io/cci/EngineDetails.html?engine=Maharajah) tests every release; its figures, on a scale of its own, are in
+[RATING_LISTS.md](RATING_LISTS.md).
 
 The compound pieces:
 
