@@ -377,8 +377,8 @@ TEST(custom_setup_test, chess960_training_starts_are_the_960_start_positions) {
     MoveList moves;
     reparsed.generate_moves(moves);
     int castlings{ };
-    for(const int move : moves) {
-      castlings += Move::is_castling(move) != 0;
+    for(const Move move : moves) {
+      castlings += move.is_castling() != 0;
       EXPECT_EQ(reparsed.parse_move(Board::move_to_string(move)), move) << Board::move_to_string(move);
     }
     const size_t left_rook = rank.find('r'), right_rook = rank.rfind('r');

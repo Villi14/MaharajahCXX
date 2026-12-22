@@ -44,10 +44,10 @@ TEST_F(draw_rules_test_fixture, knight_shuffle_counts_repetitions) {
 
   // at the root, going back to g2 would repeat the position; a king move would not
   Search search(engine);
-  const int repeating = board.parse_move("f4g2");
-  const int fresh = board.parse_move("h1g1");
-  ASSERT_NE(repeating, 0);
-  ASSERT_NE(fresh, 0);
+  const Move repeating = board.parse_move("f4g2");
+  const Move fresh = board.parse_move("h1g1");
+  ASSERT_NE(repeating, no_move);
+  ASSERT_NE(fresh, no_move);
   EXPECT_TRUE(SearchTestAccess::root_move_repeats_position(search, repeating));
   EXPECT_FALSE(SearchTestAccess::root_move_repeats_position(search, fresh));
 

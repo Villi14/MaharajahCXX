@@ -56,10 +56,10 @@ int late_move_reduction(const int depth, const int moves_searched, const bool pv
 }
 
 // stable insertion sort of `moves` by their `scores`, best score first
-void sort_by_score(const std::span<int> moves, const std::span<int> scores) {
+void sort_by_score(const std::span<Move> moves, const std::span<int> scores) {
   for(std::size_t i{ 1 }; i < moves.size(); ++i) {
     const int score = scores[i];
-    const int move = moves[i];
+    const Move move = moves[i];
     std::size_t j = i;
     while(j > 0 && scores[j - 1] < score) {
       scores[j] = scores[j - 1];
@@ -362,7 +362,7 @@ SearchResult run_search(Engine& engine, const int depth, std::ostream* info) {
   return result;
 }
 
-bool Search::make_move(const int move, const TypeMove type_move) {
+bool Search::make_move(const Move move, const TypeMove type_move) {
   ++ply_;
   board_.remember_position();
 
@@ -405,20 +405,20 @@ int Search::null_move_score(const int beta, const int depth) {
   return score;
 }
 
-void Search::update_pv(const int move) {
+void Search::update_pv(const Move move) {
   pv_table_[ply_][ply_] = move;
   for(int next_ply{ ply_ + 1 }; next_ply < pv_length_[ply_ + 1]; ++next_ply)
     pv_table_[ply_][next_ply] = pv_table_[ply_ + 1][next_ply];
   pv_length_[ply_] = pv_length_[ply_ + 1];
 }
 
-void Search::reward_quiet_cutoff(const int move, const int depth, const std::span<const int> failed_quiet_moves) {
+void Search::reward_quiet_cutoff(const Move move, const int depth, const std::span<const Move> failed_quiet_moves) {
   killer_moves_[1][ply_] = killer_moves_[0][ply_];
   killer_moves_[0][ply_] = move;
 
   const int bonus = std::min(engine_.search_config.history_bonus_scale * depth * depth, history_limit / 4);
   update_history(move, bonus);
-  for(const int failed_move : failed_quiet_moves)
+  for(const Move failed_move : failed_quiet_moves)
     update_history(failed_move, -bonus);
 }
 
@@ -448,7 +448,7 @@ int Search::late_move_limit(const Node& node) const {
   return uses_improving() && !node.improving ? limit - limit / 3 : limit;
 }
 
-Search::Pruning Search::move_pruning(const Node& node, const int move, const int moves_searched, const int late_limit, const int alpha) {
+Search::Pruning Search::move_pruning(const Node& node, const Move move, const int moves_searched, const int late_limit, const int alpha) {
   const SearchConfig& config = engine_.search_config;
   if(!node.can_prune || node.depth > config.pruning_depth)
     return Pruning::none;
@@ -458,12 +458,12 @@ Search::Pruning Search::move_pruning(const Node& node, const int move, const int
   const bool any_searched = moves_searched > 0;
 
   // a capture that loses this much material is not worth a search this shallow
-  if(Move::is_capture(move)) {
+  if(move.is_capture()) {
     const bool losing = any_searched && see_evaluate(board_, move) < -losing_capture_margin_per_depth * node.depth;
     return losing ? Pruning::unless_check : Pruning::none;
   }
 
-  if(Move::is_promotion(move))
+  if(move.is_promotion())
     return Pruning::none;
 
   // futile: a quiet move cannot lift a static evaluation this far below alpha
@@ -583,17 +583,17 @@ int Search::negamax(int alpha, const int beta, const int depth) {
 
   const int late_limit = late_move_limit(node);
   HashFlag hash_flag = HashFlag::alpha;
-  int best_move{ };
+  Move best_move{ };
   int best_score{ -infinity };
   int legal_moves{ };
   int moves_searched{ };
   // non-captures searched without a cutoff, for the history malus
-  std::array<int, max_failed_quiets> quiet_moves;
+  std::array<Move, max_failed_quiets> quiet_moves;
   int quiet_count{ };
 
-  for(const int move : moves_list) {
-    const bool capture = Move::is_capture(move);
-    const bool quiet = !capture && !Move::is_promotion(move);
+  for(const Move move : moves_list) {
+    const bool capture = move.is_capture();
+    const bool quiet = !capture && !move.is_promotion();
 
     const Pruning pruning = move_pruning(node, move, moves_searched, late_limit, alpha);
     if(pruning == Pruning::always)
@@ -685,7 +685,7 @@ int Search::quiescence(int alpha, int beta) {
 
   const int see_margin = engine_.search_config.quiescence_see_prune_margin;
 
-  for(const int move : moves_list) {
+  for(const Move move : moves_list) {
     // skip clearly losing exchanges
     const int see = see_evaluate(board_, move);
     if(see < -see_margin && evaluation + see < alpha)
@@ -715,15 +715,15 @@ int Search::quiescence(int alpha, int beta) {
 
 // History with gravity: an entry moves towards +-history_limit by a step that shrinks
 // as it gets closer, so it stays bounded and below the killer move scores.
-void Search::update_history(const int move, const int bonus) {
-  int& entry = history_moves_[Move::piece_of(move)][Move::target_of(move)];
+void Search::update_history(const Move move, const int bonus) {
+  int& entry = history_moves_[move.piece()][move.target()];
   entry += bonus - entry * std::abs(bonus) / history_limit;
 }
 
-int Search::score_capture(const int move, const int promotion_bonus, const bool see_order) {
+int Search::score_capture(const Move move, const int promotion_bonus, const bool see_order) {
   // en passant victims are not on the target square; they count as pawns
-  const Pieces victim = board_.state.piece_on(Move::target_of(move), opponent(board_.state.side));
-  const Pieces attacker = Move::piece_of(move);
+  const Pieces victim = board_.state.piece_on(move.target(), opponent(board_.state.side));
+  const Pieces attacker = move.piece();
   const int order = mvv_lva[attacker][victim == no_pieces ? P : victim] + promotion_bonus;
 
   // only a more valuable piece taking a less valuable one can lose material
@@ -733,10 +733,10 @@ int Search::score_capture(const int move, const int promotion_bonus, const bool 
   return MoveOrder::capture + order;
 }
 
-int Search::score_move(const int move, const int hash_move, const bool see_order) {
+int Search::score_move(const Move move, const Move hash_move, const bool see_order) {
   int promotion_bonus{ };
-  if(Move::is_promotion(move))
-    promotion_bonus = MoveOrder::promotion_bonus + Evaluation::piece_value[Move::promoted_of(move)];
+  if(move.is_promotion())
+    promotion_bonus = MoveOrder::promotion_bonus + Evaluation::piece_value[move.promoted()];
 
   // checked before the hash move, though it scores below it; only the first match counts
   if(score_pv_ && pv_table_[0][ply_] == move) {
@@ -747,7 +747,7 @@ int Search::score_move(const int move, const int hash_move, const bool see_order
   if(move == hash_move)
     return MoveOrder::hash_move;
 
-  if(Move::is_capture(move))
+  if(move.is_capture())
     return score_capture(move, promotion_bonus, see_order);
 
   if(promotion_bonus > 0)
@@ -756,10 +756,10 @@ int Search::score_move(const int move, const int hash_move, const bool see_order
     return MoveOrder::first_killer;
   if(killer_moves_[1][ply_] == move)
     return MoveOrder::second_killer;
-  return history_moves_[Move::piece_of(move)][Move::target_of(move)];
+  return history_moves_[move.piece()][move.target()];
 }
 
-void Search::sort_moves(MoveList& moves_list, const int hash_move, const bool see_order) {
+void Search::sort_moves(MoveList& moves_list, const Move hash_move, const bool see_order) {
   std::array<int, Limits::max_moves> move_scores;
   const std::size_t count = moves_list.size();
 
@@ -772,7 +772,7 @@ void Search::sort_moves(MoveList& moves_list, const int hash_move, const bool se
 void Search::enable_pv_scoring(const MoveList& moves_list) {
   follow_pv_ = false;
 
-  for(const int move : moves_list) {
+  for(const Move move : moves_list) {
     if(pv_table_[0][ply_] == move) {
       score_pv_ = true;
       follow_pv_ = true;
@@ -787,7 +787,7 @@ void Search::RootMoves::sort() {
 
 // Score of a root move from a fresh shallow search (it shares the hash table and
 // move-ordering tables with the main search).
-int Search::verify_root_candidate_score(const int move) {
+int Search::verify_root_candidate_score(const Move move) {
   const bool saved_follow_pv = follow_pv_;
   const bool saved_score_pv = score_pv_;
   int score = -infinity;
@@ -805,7 +805,7 @@ int Search::verify_root_candidate_score(const int move) {
   return score;
 }
 
-bool Search::root_move_repeats_position(const int move) {
+bool Search::root_move_repeats_position(const Move move) {
   bool repeats{ };
 
   if(make_move(move)) {
@@ -818,16 +818,16 @@ bool Search::root_move_repeats_position(const int move) {
 
 // Weaker skill levels: avoids steering into a repetition when a non-repeating move is
 // nearly as good.
-int Search::select_non_repeating_root_move(const int best_move) {
+Move Search::select_non_repeating_root_move(const Move best_move) {
   if(!root_move_repeats_position(best_move))
     return best_move;
 
   const int best_verified_score = verify_root_candidate_score(best_move);
-  int fallback_move{ };
+  Move fallback_move{ };
   int fallback_verified_score = -infinity;
 
   for(int index{ }; index < root_moves_.count; ++index) {
-    const int candidate_move = root_moves_.moves[index];
+    const Move candidate_move = root_moves_.moves[index];
     if(candidate_move == best_move || root_move_repeats_position(candidate_move))
       continue;
 
@@ -838,28 +838,28 @@ int Search::select_non_repeating_root_move(const int best_move) {
     }
   }
 
-  if(fallback_move != 0 && fallback_verified_score >= best_verified_score - engine_.search_config.anti_repeat_margin)
+  if(fallback_move && fallback_verified_score >= best_verified_score - engine_.search_config.anti_repeat_margin)
     return fallback_move;
 
   return best_move;
 }
 
-int Search::first_legal_move() {
+Move Search::first_legal_move() {
   MoveList moves_list;
   board_.generate_moves(moves_list);
   sort_moves(moves_list);
-  for(const int move : moves_list) {
+  for(const Move move : moves_list) {
     if(!make_move(move))
       continue;
     unmake_move();
     return move;
   }
-  return 0;
+  return no_move;
 }
 
-int Search::select_root_move() {
+Move Search::select_root_move() {
   if(root_moves_.count == 0)
-    return 0;
+    return no_move;
 
   root_moves_.sort();
 
@@ -870,12 +870,12 @@ int Search::select_root_move() {
   if(config.skill_level >= SearchConfig::max_skill)
     return root_moves_.moves[0];
 
-  const int best_move = select_non_repeating_root_move(root_moves_.moves[0]);
+  const Move best_move = select_non_repeating_root_move(root_moves_.moves[0]);
   const bool in_opening = board_.repetition_index < config.opening_variety_plies;
   return in_opening ? select_varied_root_move(best_move) : best_move;
 }
 
-int Search::select_varied_root_move(const int best_move) {
+Move Search::select_varied_root_move(const Move best_move) {
   const SearchConfig& config = engine_.search_config;
 
   // the moves scoring within the margin of the best one, among the first candidates
@@ -889,13 +889,13 @@ int Search::select_varied_root_move(const int best_move) {
     return best_move;
 
   // of those, the ones that hold up in a fresh search
-  std::array<int, Limits::max_moves> candidates;
+  std::array<Move, Limits::max_moves> candidates;
   int candidate_count{ 1 };
   candidates[0] = best_move;
 
   const int lowest_verified_score = verify_root_candidate_score(best_move) - config.tactical_margin;
   for(int index{ 1 }; index < near_best_count; ++index) {
-    const int move = root_moves_.moves[index];
+    const Move move = root_moves_.moves[index];
     if(verify_root_candidate_score(move) >= lowest_verified_score)
       candidates[candidate_count++] = move;
   }

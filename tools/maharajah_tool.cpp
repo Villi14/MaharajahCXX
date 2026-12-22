@@ -38,7 +38,7 @@ void print_legal_moves() {
   MoveList list;
   board.generate_moves(list);
 
-  for(const int move : list) {
+  for(const Move move : list) {
     if(!board.make_move(move, TypeMove::all_moves))
       continue;
     board.pop_state();

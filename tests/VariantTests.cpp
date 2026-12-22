@@ -18,7 +18,7 @@ using namespace maharajah;
 namespace {
 
 bool has_move(const Board& board, const string& move) {
-  return board.parse_move(move) != 0;
+  return board.parse_move(move) != no_move;
 }
 
 } // namespace
@@ -97,9 +97,9 @@ TEST_F(variant_test_fixture, fen_castling_rights_for_a_king_on_any_file) {
 // king onto its rook; the orthodox squares keep e1g1 unless chess960_notation is on
 TEST_F(variant_test_fixture, chess960_castling_moves_and_notation) {
   ASSERT_TRUE(board.parse_fen("1r2k3/8/8/8/8/8/8/1RK3R1 w GBb - 0 1"));
-  int move = board.parse_move("c1g1");
-  ASSERT_NE(move, 0);
-  EXPECT_TRUE(Move::is_castling(move));
+  Move move = board.parse_move("c1g1");
+  ASSERT_NE(move, no_move);
+  EXPECT_TRUE(move.is_castling());
   EXPECT_EQ(Board::move_to_string(move), "c1g1");
   ASSERT_TRUE(board.make_move(move, TypeMove::all_moves));
   EXPECT_EQ(board.to_fen(1), "1r2k3/8/8/8/8/8/8/1R3RK1 b b - 1 1");
@@ -107,7 +107,7 @@ TEST_F(variant_test_fixture, chess960_castling_moves_and_notation) {
 
   // O-O-O: king c1 stays, the rook b1 goes to d1
   move = board.parse_move("c1b1");
-  ASSERT_NE(move, 0);
+  ASSERT_NE(move, no_move);
   ASSERT_TRUE(board.make_move(move, TypeMove::all_moves));
   EXPECT_EQ(board.to_fen(1), "1r2k3/8/8/8/8/8/8/2KR2R1 b b - 1 1");
   board.pop_state();
@@ -122,7 +122,7 @@ TEST_F(variant_test_fixture, chess960_castling_moves_and_notation) {
   // orthodox squares: e1g1 both ways, e1h1 under chess960_notation
   ASSERT_TRUE(board.parse_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"));
   move = board.parse_move("e1g1");
-  ASSERT_NE(move, 0);
+  ASSERT_NE(move, no_move);
   EXPECT_EQ(board.parse_move("e1h1"), move);
   EXPECT_EQ(Board::move_to_string(move), "e1g1");
   Board::chess960_notation = true;

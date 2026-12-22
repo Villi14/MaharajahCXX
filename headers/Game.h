@@ -28,10 +28,10 @@ struct Game {
   void print_attacked_squares(Colors side) const;
   std::expected<void, std::string_view> parse_fen(std::string_view fen);
   static std::string print_bitboard(u64 bitboard, bool print_to_console = false);
-  static void print_move(int move);
+  static void print_move(Move move);
   // the pseudo-legal moves of the current position
   void print_move_list() const;
-  int parse_move(std::string_view move_string) const;
+  Move parse_move(std::string_view move_string) const;
   void parse_go(std::string_view command);
   // Searches and prints "bestmove". With `wait_for_stop` ("go infinite") a search that
   // ends by itself still holds the move back until "stop" or "quit" arrives.

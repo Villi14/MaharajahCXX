@@ -100,11 +100,11 @@ constexpr int search_limit_ms{ 1000 };
 std::mutex rand_mutex;
 std::mutex out_mutex;
 
-std::vector<int> legal_moves(const Board& board) {
+std::vector<Move> legal_moves(const Board& board) {
   MoveList moves;
   board.generate_moves(moves);
-  std::vector<int> legal;
-  for(const int move : moves) {
+  std::vector<Move> legal;
+  for(const Move move : moves) {
     Board copy = board;
     if(copy.make_move(move, TypeMove::all_moves))
       legal.push_back(move);
@@ -183,10 +183,10 @@ bool play_game(Engine& engine, std::mt19937& rng, const GenOptions& options, std
   engine.transposition_table.clear();
 
   for(int ply{ }; ply < opening_plies; ++ply) {
-    const std::vector<int> legal = legal_moves(engine.board);
+    const std::vector<Move> legal = legal_moves(engine.board);
     if(legal.empty())
       return false;
-    const int move = legal[std::uniform_int_distribution<std::size_t>(0, legal.size() - 1)(rng)];
+    const Move move = legal[std::uniform_int_distribution<std::size_t>(0, legal.size() - 1)(rng)];
     engine.apply_move(Board::move_to_string(move));
   }
 
@@ -225,7 +225,7 @@ bool play_game(Engine& engine, std::mt19937& rng, const GenOptions& options, std
     black_wins = adjudicate && score <= -options.win_score ? black_wins + 1 : 0;
     quiet = ply + opening_plies >= draw_from_ply && std::abs(score) <= draw_score ? quiet + 1 : 0;
 
-    if(!board.in_check() && !Move::is_capture(searched.best_move) && !Move::is_promotion(searched.best_move) && std::abs(score) < Scores::mate_score &&
+    if(!board.in_check() && !searched.best_move.is_capture() && !searched.best_move.is_promotion() && std::abs(score) < Scores::mate_score &&
        !Endgame::is_bare_king_win(board.state))
       fens.push_back(board.to_fen() + ';' + std::to_string(score));
 

@@ -103,7 +103,7 @@ struct Board {
   [[nodiscard]] bool in_check() const;
   // Saves the state and plays `move`; false (with the state restored) if it is illegal
   // or, with only_captures, not a capture. pop_state takes a made move back.
-  bool make_move(int move, TypeMove type_move);
+  bool make_move(Move move, TypeMove type_move);
   // Saves the state and passes the turn (for null-move pruning); pop_state undoes it.
   void make_null_move();
   void update_occupancies();
@@ -126,14 +126,14 @@ struct Board {
   // K Q k q when king and rook stand on their orthodox squares, else the rook's file
   // letter (Shredder-FEN, e.g. "HBhb").
   [[nodiscard]] std::string to_fen(int fullmove_number = 1) const;
-  // Parses a move in coordinate notation ("e2e4", "e7e8q"); returns 0 if it matches
+  // Parses a move in coordinate notation ("e2e4", "e7e8q"); returns no_move if it matches
   // no pseudo-legal move. Anything after the first whitespace is ignored. Castling is the
   // king onto its own rook ("e1h1", "b1a1"); with the orthodox king and rook squares the
   // king's two-square move ("e1g1") is read too.
-  [[nodiscard]] int parse_move(std::string_view move_string) const;
+  [[nodiscard]] Move parse_move(std::string_view move_string) const;
   // Coordinate notation; castling as described at chess960_notation. A castling move is
   // stored as the king's square and its rook's square.
-  [[nodiscard]] static std::string move_to_string(int move);
+  [[nodiscard]] static std::string move_to_string(Move move);
 };
 
 } // namespace maharajah

@@ -129,14 +129,14 @@ TEST_F(transposition_test_fixture, packed_entries_keep_sign_mate_scores_and_flag
 
 TEST_F(transposition_test_fixture, best_move_is_kept_at_any_depth) {
   constexpr u64 key{ 0x0FEDCBA987654321 };
-  const int move = Move::encode(Move{ e2, e4, P, no_pieces, false, true, false, false });
-  const int castling = Move::encode(Move{ e1, g1, K, no_pieces, false, false, false, true });
+  const Move move = Move::double_push_move(e2, e4, P);
+  const Move castling = Move::castling_move(e1, g1, K);
 
   table.write(key, 40, 5, HashFlag::beta, 0, move);
   const TranspositionTable::Probe shallow = table.probe(key, -Scores::infinity, Scores::infinity, 9, 0);
   EXPECT_EQ(shallow.score, TranspositionTable::no_entry);
   EXPECT_EQ(shallow.move, move);
-  EXPECT_EQ(table.probe(key ^ 1, -Scores::infinity, Scores::infinity, 0, 0).move, 0);
+  EXPECT_EQ(table.probe(key ^ 1, -Scores::infinity, Scores::infinity, 0, 0).move, no_move);
 
   // a fail-low result has no best move and keeps the stored one
   table.write(key, -30, 6, HashFlag::alpha, 0);

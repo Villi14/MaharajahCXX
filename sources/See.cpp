@@ -78,17 +78,17 @@ int see_swap(const Squares target, Bitboards& bb, std::array<u64, 2>& occupancy,
   return gain > 0 ? gain : 0;
 }
 
-int see_victim_value(const BoardState& state, const int move) {
-  const Squares to = Move::target_of(move);
-  const Squares victim_square = Move::is_en_passant(move) ? square_behind(to, state.side) : to;
+int see_victim_value(const BoardState& state, const Move move) {
+  const Squares to = move.target();
+  const Squares victim_square = move.is_en_passant() ? square_behind(to, state.side) : to;
   const Pieces victim = state.piece_on(victim_square);
   return victim == no_pieces ? 0 : material_cp(victim);
 }
 
 } // namespace
 
-int see_evaluate(Board& board, const int move) {
-  if(!Move::is_capture(move))
+int see_evaluate(Board& board, const Move move) {
+  if(!move.is_capture())
     return 0;
 
   const int first_victim = see_victim_value(board.state, move);
@@ -101,7 +101,7 @@ int see_evaluate(Board& board, const int move) {
   const Colors side_to_move = board.state.side;
   board.pop_state();
 
-  return first_victim - see_swap(Move::target_of(move), bb, occupancy, side_to_move);
+  return first_victim - see_swap(move.target(), bb, occupancy, side_to_move);
 }
 
 } // namespace maharajah

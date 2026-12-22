@@ -50,8 +50,8 @@ std::string json_escaped(const std::string& text) {
   return out;
 }
 
-int copy_out_move(const int move, char* out_move, const int out_len) {
-  if(move == 0)
+int copy_out_move(const Move move, char* out_move, const int out_len) {
+  if(!move)
     return 0;
   return copy_out_string(Board::move_to_string(move), out_move, out_len);
 }
@@ -71,7 +71,7 @@ const char* eval_status_string(const Engine& live) {
 }
 
 // the app owns stdin, so FFI searches never poll it
-int search_best_move(Engine& live, const int depth) {
+Move search_best_move(Engine& live, const int depth) {
   live.time_control.poll_input = false;
   const SearchResult result = run_search(live, depth);
   last_nodes = result.nodes;
@@ -83,7 +83,7 @@ int search_best_move(Engine& live, const int depth) {
 int analyze(Engine& live, const int depth, char* out_move, const int out_len, int* out_score_cp, int* out_mate_in, int* out_depth) {
   const SearchConfig configured = live.search_config;
   live.search_config = SearchConfig::for_difficulty(SearchConfig::max_difficulty);
-  const int move = search_best_move(live, depth);
+  const Move move = search_best_move(live, depth);
   live.search_config = configured;
   if(!copy_out_move(move, out_move, out_len))
     return 0;

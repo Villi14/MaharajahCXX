@@ -115,7 +115,7 @@ TEST_P(nnue_size_test, incremental_updates_match_a_full_refresh) {
     for(int ply{ }; ply < 60; ++ply) {
       MoveList moves;
       board.generate_moves(moves);
-      vector<int> legal;
+      vector<Move> legal;
       for(size_t i{ }; i < moves.size(); ++i) {
         Board copy = board;
         if(copy.make_move(moves[i], TypeMove::all_moves))
@@ -153,7 +153,7 @@ TEST(nnue_test, search_evaluates_with_the_network_when_requested) {
   engine.transposition_table.clear();
   const SearchResult second = Search(engine).run(5);
 
-  EXPECT_NE(first.best_move, 0);
+  EXPECT_NE(first.best_move, no_move);
   // the accumulators carry no state between searches
   EXPECT_EQ(first.nodes, second.nodes);
   EXPECT_EQ(first.score, second.score);

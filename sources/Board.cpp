@@ -505,20 +505,20 @@ void pass_turn(BoardState& state, const Squares en_passant) {
 
 } // namespace
 
-bool Board::make_move(const int move, const TypeMove type_move) {
-  const bool capture = Move::is_capture(move);
+bool Board::make_move(const Move move, const TypeMove type_move) {
+  const bool capture = move.is_capture();
   if(type_move == TypeMove::only_captures && !capture)
     return false;
 
-  const Squares source = Move::source_of(move);
-  const Squares target = Move::target_of(move);
-  const Pieces piece = Move::piece_of(move);
-  const Pieces promoted = Move::promoted_of(move);
+  const Squares source = move.source();
+  const Squares target = move.target();
+  const Pieces piece = move.piece();
+  const Pieces promoted = move.promoted();
   const Colors side = state.side;
   const Colors enemy = opponent(side);
 
   // en passant takes a pawn that is not on the target square
-  const Squares captured_square = Move::is_en_passant(move) ? square_behind(target, side) : target;
+  const Squares captured_square = move.is_en_passant() ? square_behind(target, side) : target;
   const Pieces victim = capture ? state.piece_on(captured_square, enemy) : no_pieces;
 
   // capturing a king is never legal
@@ -535,7 +535,7 @@ bool Board::make_move(const int move, const TypeMove type_move) {
   if(victim != no_pieces)
     remove_piece(state, victim, captured_square);
 
-  if(Move::is_castling(move)) {
+  if(move.is_castling()) {
     // a castling move is the king's square and its rook's square
     if(const CastlingPath* path = castling.find(source, target))
       castle(state, *path);
@@ -548,7 +548,7 @@ bool Board::make_move(const int move, const TypeMove type_move) {
 
   clear_unmoved_pawns(state, (one << source) | (one << captured_square));
   keep_castling_rights(state, castling.rights_kept[source] & castling.rights_kept[target]);
-  pass_turn(state, Move::is_double_push(move) ? square_behind(target, side) : no_square);
+  pass_turn(state, move.is_double_push() ? square_behind(target, side) : no_square);
 
   // the move may not leave the mover's own king in check (a position without that king
   // cannot be in check)
@@ -565,7 +565,7 @@ bool Board::has_legal_move() {
   MoveList list;
   generate_moves(list);
 
-  for(const int move : list) {
+  for(const Move move : list) {
     if(make_move(move, TypeMove::all_moves)) {
       pop_state();
       return true;
@@ -797,33 +797,33 @@ string Board::to_fen(int fullmove_number) const {
   return fen;
 }
 
-int Board::parse_move(string_view move_string) const {
+Move Board::parse_move(string_view move_string) const {
   move_string = move_string.substr(0, move_string.find_first_of(" \t\r\n"));
   if(move_string.size() != 4 && move_string.size() != 5)
-    return 0;
+    return no_move;
 
   const Squares source_square = parse_square(move_string.substr(0, 2));
   const Squares target_square = parse_square(move_string.substr(2, 2));
   if(source_square == no_square || target_square == no_square)
-    return 0;
+    return no_move;
 
   MoveList move_list;
   generate_moves(move_list);
 
-  for(const int move : move_list) {
-    if(source_square != Move::source_of(move))
+  for(const Move move : move_list) {
+    if(source_square != move.source())
       continue;
     // castling: the king onto its rook, or the orthodox king's two-square move
-    if(Move::is_castling(move)) {
-      if(move_string.size() == 4 && (target_square == Move::target_of(move) || move_to_string(move) == move_string))
+    if(move.is_castling()) {
+      if(move_string.size() == 4 && (target_square == move.target() || move_to_string(move) == move_string))
         return move;
       continue;
     }
-    if(target_square != Move::target_of(move))
+    if(target_square != move.target())
       continue;
 
-    if(Move::is_promotion(move)) {
-      if(move_string.size() == 5 && Notation::promoted_pieces[Move::promoted_of(move)] == move_string[4])
+    if(move.is_promotion()) {
+      if(move_string.size() == 5 && Notation::promoted_pieces[move.promoted()] == move_string[4])
         return move;
       // continue the loop on other promotions (e.g. "e7e8r" when looking at e7e8q)
       continue;
@@ -834,18 +834,18 @@ int Board::parse_move(string_view move_string) const {
   }
 
   // illegal move
-  return 0;
+  return no_move;
 }
 
-string Board::move_to_string(const int move) {
-  const Squares source = Move::source_of(move);
-  Squares target = Move::target_of(move);
+string Board::move_to_string(const Move move) {
+  const Squares source = move.source();
+  Squares target = move.target();
   // orthodox castling (king e1 / e8, rook in the corner) as the king's two-square move
-  if(Move::is_castling(move) && !chess960_notation && (source == e1 || source == e8) && (file_of(target) == 0 || file_of(target) == 7))
+  if(move.is_castling() && !chess960_notation && (source == e1 || source == e8) && (file_of(target) == 0 || file_of(target) == 7))
     target = to_square(target + (file_of(target) == 0 ? 2 : -1));
   string text = string(Notation::square_to_coordinates[source]) + Notation::square_to_coordinates[target];
-  if(Move::is_promotion(move))
-    text += Notation::promoted_pieces[Move::promoted_of(move)];
+  if(move.is_promotion())
+    text += Notation::promoted_pieces[move.promoted()];
   return text;
 }
 

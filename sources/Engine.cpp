@@ -46,7 +46,7 @@ std::expected<void, std::string_view> Engine::set_position(const std::string_vie
 }
 
 bool Engine::apply_move(const std::string_view move) {
-  const int parsed = board.parse_move(move);
+  const Move parsed = board.parse_move(move);
   if(!parsed)
     return false;
 

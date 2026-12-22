@@ -77,7 +77,7 @@ expected<void, string_view> Game::parse_fen(const string_view fen) {
 }
 
 // parse user/GUI move string input (e.g. "e7e8q")
-int Game::parse_move(const string_view move_string) const {
+Move Game::parse_move(const string_view move_string) const {
   return engine_.board.parse_move(move_string);
 }
 

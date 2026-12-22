@@ -9,7 +9,7 @@
 namespace maharajah {
 
 struct SearchResult {
-  int best_move{ };
+  Move best_move{ };
   // score of the last completed iteration
   int score{ };
   // last completed iteration
@@ -100,10 +100,10 @@ class Search {
   // to play (anti-repetition, weaker skill levels).
   struct RootMoves {
     int count{ };
-    std::array<int, Limits::max_moves> moves{ };
+    std::array<Move, Limits::max_moves> moves{ };
     std::array<int, Limits::max_moves> scores{ };
 
-    void add(const int move, const int score) {
+    void add(const Move move, const int score) {
       if(count == Limits::max_moves)
         return;
       moves[count] = move;
@@ -178,7 +178,7 @@ class Search {
 
   // Plays `move` one ply deeper, remembering the position for repetition detection;
   // false (and nothing changed) if the move is illegal.
-  bool make_move(int move, TypeMove type_move = TypeMove::all_moves);
+  bool make_move(Move move, TypeMove type_move = TypeMove::all_moves);
   // Passes the turn one ply deeper (null-move pruning).
   void make_null_move();
   // Takes back the last make_move or make_null_move.
@@ -197,7 +197,7 @@ class Search {
   // late move pruning: past this many moves, quiet ones are not searched
   [[nodiscard]] int late_move_limit(const Node& node) const;
   // futility, late-move and losing-capture pruning of one move, before it is made
-  [[nodiscard]] Pruning move_pruning(const Node& node, int move, int moves_searched, int late_limit, int alpha);
+  [[nodiscard]] Pruning move_pruning(const Node& node, Move move, int moves_searched, int late_limit, int alpha);
   // Score of the move just made: reduced if late and quiet, then in a null window, then in
   // the full window, each only if the one before did not settle it.
   int search_move(const Node& node, int alpha, int beta, int moves_searched, bool quiet);
@@ -207,29 +207,29 @@ class Search {
   // score after passing the turn, from a reduced null-window search at beta
   int null_move_score(int beta, int depth);
   // makes `move` followed by the child's line the principal variation from this ply
-  void update_pv(int move);
+  void update_pv(Move move);
   // killer moves and history after the quiet `move` caused a beta cutoff, with a
   // malus for the quiet moves searched before it
-  void reward_quiet_cutoff(int move, int depth, std::span<const int> failed_quiet_moves);
+  void reward_quiet_cutoff(Move move, int depth, std::span<const Move> failed_quiet_moves);
 
-  void update_history(int move, int bonus);
-  // `hash_move` (from the hash table, 0 if none) is searched first
-  [[nodiscard]] int score_move(int move, int hash_move, bool see_order);
-  [[nodiscard]] int score_capture(int move, int promotion_bonus, bool see_order);
+  void update_history(Move move, int bonus);
+  // `hash_move` (from the hash table, no_move if none) is searched first
+  [[nodiscard]] int score_move(Move move, Move hash_move, bool see_order);
+  [[nodiscard]] int score_capture(Move move, int promotion_bonus, bool see_order);
   // with `see_order`, captures that lose material by SEE go after the quiet moves
-  void sort_moves(MoveList& moves_list, int hash_move = 0, bool see_order = false);
+  void sort_moves(MoveList& moves_list, Move hash_move = no_move, bool see_order = false);
   void enable_pv_scoring(const MoveList& moves_list);
 
-  int verify_root_candidate_score(int move);
-  bool root_move_repeats_position(int move);
-  int select_non_repeating_root_move(int best_move);
+  int verify_root_candidate_score(Move move);
+  bool root_move_repeats_position(Move move);
+  Move select_non_repeating_root_move(Move best_move);
   // Picks the root move to play: the best one at full strength. Weaker skill levels avoid
   // repeating a position and vary their play early in the game.
-  int select_root_move();
+  Move select_root_move();
   // a random near-best root move that survives a tactical check, most often `best_move`
-  int select_varied_root_move(int best_move);
-  // the first legal move in move order, 0 without one
-  int first_legal_move();
+  Move select_varied_root_move(Move best_move);
+  // the first legal move in move order, no_move without one
+  Move first_legal_move();
 
   void print_info(std::ostream& out, int score, int depth, int elapsed) const;
   void print_uci_info(std::ostream& out, int score, int depth, int elapsed, u64 nodes) const;
@@ -248,13 +248,13 @@ class Search {
   int root_repetition_index_{ };
   bool follow_pv_{ };
   bool score_pv_{ };
-  std::array<std::array<int, Limits::max_ply + 1>, 2> killer_moves_{ };
+  std::array<std::array<Move, Limits::max_ply + 1>, 2> killer_moves_{ };
   std::array<std::array<int, BoardGeometry::squares>, PieceCount::all> history_moves_{ };
   // static evaluation of the node at each ply of the line, no_static_eval in check
   static constexpr int no_static_eval{ -infinity - 1 };
   std::array<int, Limits::max_ply + 1> static_evals_{ };
   std::array<int, Limits::max_ply + 1> pv_length_{ };
-  std::array<std::array<int, Limits::max_ply + 1>, Limits::max_ply + 1> pv_table_{ };
+  std::array<std::array<Move, Limits::max_ply + 1>, Limits::max_ply + 1> pv_table_{ };
   RootMoves root_moves_{ };
   // set when the engine evaluates with a loaded network; accumulators by ply
   const Nnue* nnue_{ };

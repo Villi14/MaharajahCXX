@@ -1,121 +1,75 @@
 #include "../headers/Move.h"
 #include "gtest/gtest.h"
 
-#include <array>
+#include <type_traits>
 
 using namespace std;
 using namespace maharajah;
 
-class move_test_fixture : public testing::Test {
-  public:
-  const array<Move, 30> moves_list{
-    Move{ e2, e4, P, no_pieces, false, false, false, false },
-    Move{ e2, e4, P, no_pieces, false, false, false, true },
-    Move{ e7, e8, p, no_pieces, false, false, true, false },
-    Move{ e1, g1, N, no_pieces, false, false, true, true },
-    Move{ e8, c8, n, no_pieces, false, true, false, true },
-    Move{ e5, d6, b, no_pieces, false, true, true, false },
-    Move{ e8, c8, R, no_pieces, false, true, true, true },
-    Move{ e3, a4, r, no_pieces, true, false, false, false },
-    Move{ a8, b8, Q, no_pieces, true, false, false, true },
-    Move{ b1, c1, q, no_pieces, true, false, true, false },
-    Move{ c2, d8, K, no_pieces, true, false, true, true },
-    Move{ d3, e7, k, no_pieces, true, true, false, false },
-    Move{ e5, f6, P, no_pieces, true, true, false, true },
-    Move{ f4, g5, p, no_pieces, true, true, true, false },
-    Move{ g1, c4, N, no_pieces, true, true, true, true },
-    Move{ e8, c1, n, Q, false, false, false, false },
-    Move{ e2, e4, B, q, false, false, false, true },
-    Move{ e7, a8, b, R, false, false, true, false },
-    Move{ e8, b8, r, r, false, false, true, true },
-    Move{ a1, c7, K, B, false, true, false, false },
-    Move{ b2, d6, k, b, false, true, true, false },
-    Move{ d4, f4, n, N, false, true, true, true },
-    Move{ e5, g3, P, N, true, false, false, false },
-    Move{ f6, a2, p, n, true, false, false, true },
-    Move{ g7, b1, N, Q, true, false, true, false },
-    Move{ e8, c1, n, q, true, false, true, true },
-    Move{ e1, d8, R, K, true, true, false, false },
-    Move{ g7, e7, r, k, true, true, false, true },
-    Move{ b1, f6, Q, P, true, true, true, false },
-    Move{ a4, g4, q, p, true, true, true, true },
-  };
+namespace {
+
+struct Flags {
+  bool capture{ };
+  bool double_push{ };
+  bool en_passant{ };
+  bool castling{ };
 };
 
-TEST_F(move_test_fixture, encode_move_test) {
-  for(const auto& move : moves_list) {
-    const int encoded_move = Move::encode(move);
+void expect_move(const Move move, const Squares source, const Squares target, const Pieces piece, const Pieces promoted, const Flags flags) {
+  EXPECT_EQ(move.source(), source);
+  EXPECT_EQ(move.target(), target);
+  EXPECT_EQ(move.piece(), piece);
+  EXPECT_EQ(move.promoted(), promoted);
+  EXPECT_EQ(move.is_promotion(), promoted != no_pieces);
+  EXPECT_EQ(move.is_capture(), flags.capture);
+  EXPECT_EQ(move.is_double_push(), flags.double_push);
+  EXPECT_EQ(move.is_en_passant(), flags.en_passant);
+  EXPECT_EQ(move.is_castling(), flags.castling);
+  EXPECT_TRUE(move);
+  EXPECT_EQ(Move::from_bits(move.bits()), move);
+}
 
-    EXPECT_EQ(Move::source_of(encoded_move), move.source);
-    EXPECT_EQ(Move::target_of(encoded_move), move.target);
-    EXPECT_EQ(Move::piece_of(encoded_move), move.piece);
-    EXPECT_EQ(Move::promoted_of(encoded_move), move.promoted);
-    EXPECT_EQ(Move::is_capture(encoded_move), move.capture);
-    EXPECT_EQ(Move::is_double_push(encoded_move), move.double_push);
-    EXPECT_EQ(Move::is_en_passant(encoded_move), move.en_passant);
-    EXPECT_EQ(Move::is_castling(encoded_move), move.castling);
+} // namespace
+
+TEST(move_test, every_kind_of_move_keeps_its_parts) {
+  expect_move(Move::quiet_move(g1, f3, N), g1, f3, N, no_pieces, { });
+  expect_move(Move::capture_move(d8, d1, q), d8, d1, q, no_pieces, { .capture = true });
+  expect_move(Move::double_push_move(e2, e4, P), e2, e4, P, no_pieces, { .double_push = true });
+  expect_move(Move::en_passant_move(d4, e3, p), d4, e3, p, no_pieces, { .capture = true, .en_passant = true });
+  expect_move(Move::castling_move(e8, h8, k), e8, h8, k, no_pieces, { .castling = true });
+  expect_move(Move::promotion_move(a7, a8, P, M, false), a7, a8, P, M, { });
+  expect_move(Move::promotion_move(h2, g1, p, m, true), h2, g1, p, m, { .capture = true });
+}
+
+TEST(move_test, every_square_and_piece_fits) {
+  for(int square{ }; square < 64; ++square) {
+    const Squares source = to_square(square);
+    const Squares target = to_square(63 - square);
+    for(Pieces piece{ P }; piece <= k; ++piece) {
+      expect_move(Move::capture_move(source, target, piece), source, target, piece, no_pieces, { .capture = true });
+      expect_move(Move::promotion_move(source, target, P, piece, false), source, target, P, piece, { });
+    }
   }
 }
 
-TEST_F(move_test_fixture, decode_move_test) {
-  for(const auto& move : moves_list) {
-    const int encoded_move = Move::encode(move);
-    const Move decoded_move = Move::decode(encoded_move);
-
-    EXPECT_EQ(decoded_move.source, move.source);
-    EXPECT_EQ(decoded_move.target, move.target);
-    EXPECT_EQ(decoded_move.piece, move.piece);
-    EXPECT_EQ(decoded_move.promoted, move.promoted);
-    EXPECT_EQ(decoded_move.capture, move.capture);
-    EXPECT_EQ(decoded_move.double_push, move.double_push);
-    EXPECT_EQ(decoded_move.en_passant, move.en_passant);
-    EXPECT_EQ(decoded_move.castling, move.castling);
-  }
+// the hash table stores the bits, 26 of them
+TEST(move_test, bit_layout) {
+  constexpr int without_promotion = no_pieces << 17;
+  EXPECT_EQ(Move::promotion_move(a8, a8, P, P, false).bits(), 0);
+  EXPECT_EQ(Move::promotion_move(h1, a8, P, P, false).bits(), 0x3f);
+  EXPECT_EQ(Move::promotion_move(a8, h1, P, P, false).bits(), 0xfc0);
+  EXPECT_EQ(Move::promotion_move(a8, a8, k, P, false).bits(), 0x11000);
+  EXPECT_EQ(Move::promotion_move(a8, a8, P, q, false).bits(), 0x1a0000);
+  EXPECT_EQ(Move::promotion_move(a8, a8, P, P, true).bits(), 0x400000);
+  EXPECT_EQ(Move::double_push_move(a8, a8, P).bits(), 0x800000 | without_promotion);
+  EXPECT_EQ(Move::en_passant_move(a8, a8, P).bits(), 0x1400000 | without_promotion);
+  EXPECT_EQ(Move::castling_move(a8, a8, P).bits(), 0x2000000 | without_promotion);
 }
 
-TEST_F(move_test_fixture, encode_bit_layout_test) {
-  // Use zeros for all fields to establish a clean baseline.
-  constexpr Move base{ a8, a8, P, P, false, false, false, false };
-  EXPECT_EQ(Move::encode(base), 0);
-
-  constexpr Move source_max{ h1, a8, P, P, false, false, false, false };
-  EXPECT_EQ(Move::encode(source_max), 0x3f);
-
-  constexpr Move target_max{ a8, h1, P, P, false, false, false, false };
-  EXPECT_EQ(Move::encode(target_max), 0xfc0);
-
-  // k is the last piece
-  constexpr Move piece_max{ a8, a8, k, P, false, false, false, false };
-  EXPECT_EQ(Move::encode(piece_max), 0x11000);
-
-  constexpr Move promoted_sample{ a8, a8, P, q, false, false, false, false };
-  EXPECT_EQ(Move::encode(promoted_sample), 0x1a0000);
-
-  constexpr Move capture_flag{ a8, a8, P, P, true, false, false, false };
-  EXPECT_EQ(Move::encode(capture_flag), 0x400000);
-
-  constexpr Move double_flag{ a8, a8, P, P, false, true, false, false };
-  EXPECT_EQ(Move::encode(double_flag), 0x800000);
-
-  constexpr Move en_passant_flag{ a8, a8, P, P, false, false, true, false };
-  EXPECT_EQ(Move::encode(en_passant_flag), 0x1000000);
-
-  constexpr Move castling_flag{ a8, a8, P, P, false, false, false, true };
-  EXPECT_EQ(Move::encode(castling_flag), 0x2000000);
-}
-
-TEST_F(move_test_fixture, encode_decode_roundtrip_edges) {
-  constexpr array<Move, 8> edge_moves{
-    Move{ a7, a8, P, M, false, false, false, false },         Move{ h2, h1, p, m, true, false, false, false },
-    Move{ a8, a8, P, no_pieces, false, false, false, false }, Move{ h1, a8, k, no_pieces, true, true, true, true },
-    Move{ a8, h1, Q, R, true, false, false, false },          Move{ d4, e5, n, q, false, true, false, true },
-    Move{ e2, e4, P, N, false, true, false, false },          Move{ e7, e8, p, q, true, false, false, false },
-  };
-
-  for(const auto& move : edge_moves) {
-    const int encoded = Move::encode(move);
-    const Move decoded = Move::decode(encoded);
-    const int reencoded = Move::encode(decoded);
-    EXPECT_EQ(reencoded, encoded);
-  }
+TEST(move_test, no_move_is_false_and_equals_no_real_move) {
+  EXPECT_FALSE(no_move);
+  EXPECT_EQ(Move{ }, no_move);
+  EXPECT_NE(Move::quiet_move(a8, a8, P), no_move);
+  // a move list must not pay for clearing its moves
+  EXPECT_TRUE(is_trivially_default_constructible_v<Move>);
 }

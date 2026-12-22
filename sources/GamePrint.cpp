@@ -69,7 +69,7 @@ void Game::print_attacked_squares(const Colors side) const {
   cout << draw_board([&](const Squares square) { return engine_.board.is_square_attacked(square, side) ? '1' : '0'; }) << "\n";
 }
 
-void Game::print_move(const int move) {
+void Game::print_move(const Move move) {
   cout << Board::move_to_string(move) << '\n';
 }
 
@@ -86,14 +86,14 @@ void Game::print_move_list() const {
 
   ss << "\n     move    piece     capture   double    enpass    castling\n\n";
 
-  for(const int move : moves_list) {
+  for(const Move move : moves_list) {
     // clang-format off
     ss << "      " << left << setw(5) << Board::move_to_string(move) << right
-       << "   " << Notation::display_pieces[Move::piece_of(move)]
-       << "         " << (Move::is_capture(move) ? 1 : 0)
-       << "         " << (Move::is_double_push(move) ? 1 : 0)
-       << "         " << (Move::is_en_passant(move) ? 1 : 0)
-       << "         " << (Move::is_castling(move) ? 1 : 0) << "\n";
+       << "   " << Notation::display_pieces[move.piece()]
+       << "         " << (move.is_capture() ? 1 : 0)
+       << "         " << (move.is_double_push() ? 1 : 0)
+       << "         " << (move.is_en_passant() ? 1 : 0)
+       << "         " << (move.is_castling() ? 1 : 0) << "\n";
     // clang-format on
   }
 

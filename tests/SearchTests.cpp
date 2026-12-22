@@ -226,14 +226,14 @@ TEST_F(search_test_fixture, run_reports_depth_and_nodes) {
   const SearchResult result = run(3);
   EXPECT_EQ(result.depth, 3);
   EXPECT_GT(result.nodes, 0);
-  EXPECT_NE(result.best_move, 0);
+  EXPECT_NE(result.best_move, no_move);
 }
 
 TEST_F(search_test_fixture, run_has_no_best_move_when_mated_or_stalemated) {
   ASSERT_TRUE(game.parse_fen("R5k1/5ppp/8/8/8/8/8/4K3 b - - 0 1"));
-  EXPECT_EQ(run(2).best_move, 0);
+  EXPECT_EQ(run(2).best_move, no_move);
   ASSERT_TRUE(game.parse_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"));
-  EXPECT_EQ(run(2).best_move, 0);
+  EXPECT_EQ(run(2).best_move, no_move);
 }
 
 TEST_F(search_test_fixture, run_leaves_the_board_unchanged) {
@@ -274,11 +274,11 @@ TEST_F(search_test_fixture, low_skill_still_takes_a_free_queen) {
 
 TEST_F(search_test_fixture, compound_promotions_follow_the_side_rules) {
   ASSERT_TRUE(game.parse_fen("k7/2P5/1K6/8/8/8/8/8 w - - 0 1 V"));
-  EXPECT_NE(game.parse_move("c7c8m"), 0);
-  EXPECT_NE(game.parse_move("c7c8a"), 0);
+  EXPECT_NE(game.parse_move("c7c8m"), no_move);
+  EXPECT_NE(game.parse_move("c7c8a"), no_move);
   ASSERT_TRUE(game.parse_fen("k7/2P5/1K6/8/8/8/8/8 w - - 0 1 v"));
-  EXPECT_EQ(game.parse_move("c7c8m"), 0);
-  EXPECT_NE(game.parse_move("c7c8q"), 0);
+  EXPECT_EQ(game.parse_move("c7c8m"), no_move);
+  EXPECT_NE(game.parse_move("c7c8q"), no_move);
 }
 
 TEST_F(search_test_fixture, finds_an_amazon_mate) {
@@ -345,7 +345,7 @@ TEST_F(search_test_fixture, uci_position_fen_with_moves_keeps_the_fen_fields) {
   EXPECT_EQ(board().state.pawn_unmoved, board().state.home_rank_pawns());
   EXPECT_EQ(count_bits(board().state.pawn_unmoved), 14);
   EXPECT_EQ(board().repetition_index, 2);
-  EXPECT_NE(game.parse_move("d2d4"), 0);
+  EXPECT_NE(game.parse_move("d2d4"), no_move);
 }
 
 TEST_F(search_test_fixture, uci_keeps_the_hash_table_between_moves_until_ucinewgame) {
@@ -354,10 +354,10 @@ TEST_F(search_test_fixture, uci_keeps_the_hash_table_between_moves_until_ucinewg
   const auto stored_move = [&] { return engine().transposition_table.probe(start.state.hash_key, -Search::infinity, Search::infinity, 0, 0).move; };
 
   (void)run_uci(game, "position startpos\ngo depth 4\nposition startpos moves e2e4\nquit\n");
-  EXPECT_NE(stored_move(), 0);
+  EXPECT_NE(stored_move(), no_move);
 
   (void)run_uci(game, "ucinewgame\nquit\n");
-  EXPECT_EQ(stored_move(), 0);
+  EXPECT_EQ(stored_move(), no_move);
 }
 
 TEST_F(search_test_fixture, uci_clock_sets_soft_and_hard_limits) {
@@ -408,8 +408,8 @@ TEST_F(search_test_fixture, check_on_the_last_ply_is_searched_not_evaluated) {
 TEST_F(search_test_fixture, losing_captures_are_searched_after_the_quiet_moves) {
   // Qxe5 loses the queen to dxe5
   ASSERT_TRUE(game.parse_fen("4k3/8/3p4/4p3/8/8/4Q3/4K3 w - - 0 1"));
-  const int capture = game.parse_move("e2e5");
-  ASSERT_NE(capture, 0);
+  const Move capture = game.parse_move("e2e5");
+  ASSERT_NE(capture, no_move);
   Search search(engine());
 
   // by MVV-LVA alone the only capture comes first
@@ -466,7 +466,7 @@ TEST(transposition_table, hashfull_counts_the_entries_in_use) {
 
   // keys 0..499 land in the first 500 entries
   for(u64 key{ }; key < 500; ++key)
-    table.write(key, 10, 3, HashFlag::exact, 0, 1);
+    table.write(key, 10, 3, HashFlag::exact, 0, Move::from_bits(1));
   EXPECT_EQ(table.hashfull(), 500);
 
   table.clear();
@@ -515,7 +515,7 @@ TEST_F(search_test_fixture, a_search_that_cannot_finish_one_ply_still_moves_on_t
   // the search's 50 ms, then the fallback's minimum of 100 ms
   EXPECT_LT(elapsed, 1000);
   EXPECT_EQ(result.depth, 0);
-  ASSERT_NE(result.best_move, 0);
+  ASSERT_NE(result.best_move, no_move);
   EXPECT_TRUE(engine().apply_move(Board::move_to_string(result.best_move)));
 }
 
@@ -599,7 +599,7 @@ TEST_F(search_test_fixture, helper_threads_stop_with_the_main_search_on_time) {
   ASSERT_TRUE(game.parse_fen(Fen::start_position));
   engine().time_control.set_movetime(200);
   const SearchResult result = run_search(engine(), Limits::max_ply);
-  EXPECT_NE(result.best_move, 0);
+  EXPECT_NE(result.best_move, no_move);
   EXPECT_LT(result.depth, Limits::max_ply);
 }
 
@@ -620,7 +620,10 @@ TEST_F(search_test_fixture, position_with_more_than_256_moves_is_listed_and_sear
   const auto list = std::make_unique<MoveList>();
   board().generate_moves(*list);
   EXPECT_EQ(list->size(), 347U);
-  EXPECT_EQ(std::set<int>(list->begin(), list->end()).size(), 347U);
+  std::set<int> different_moves;
+  for(const Move move : *list)
+    different_moves.insert(move.bits());
+  EXPECT_EQ(different_moves.size(), 347U);
 
   // helper threads have the smallest stack the search runs on
   engine().threads = 2;

@@ -39,10 +39,10 @@ int TranspositionTable::hashfull() const {
   return static_cast<int>(used * 1000 / sample);
 }
 
-u64 TranspositionTable::pack(const int score, const int depth, const HashFlag flag, const int move) {
+u64 TranspositionTable::pack(const int score, const int depth, const HashFlag flag, const Move move) {
   return (u64{ static_cast<std::uint32_t>(score) } & ((u64{ 1 } << score_bits) - 1)) |
          (u64{ static_cast<std::uint8_t>(std::clamp(depth, 0, 0xFF)) } << depth_shift) | (u64{ static_cast<std::uint8_t>(flag) } << flag_shift) |
-         ((u64{ static_cast<std::uint32_t>(move) } & move_mask) << move_shift);
+         ((u64{ static_cast<std::uint32_t>(move.bits()) } & move_mask) << move_shift);
 }
 
 int TranspositionTable::unpacked_score(const u64 data) {
@@ -58,8 +58,8 @@ HashFlag TranspositionTable::unpacked_flag(const u64 data) {
   return static_cast<HashFlag>((data >> flag_shift) & 0x3);
 }
 
-int TranspositionTable::unpacked_move(const u64 data) {
-  return static_cast<int>((data >> move_shift) & move_mask);
+Move TranspositionTable::unpacked_move(const u64 data) {
+  return Move::from_bits(static_cast<int>((data >> move_shift) & move_mask));
 }
 
 TranspositionTable::Probe TranspositionTable::probe(const u64 hash_key, const int alpha, const int beta, const int depth, const int ply) const {
@@ -91,13 +91,13 @@ TranspositionTable::Probe TranspositionTable::probe(const u64 hash_key, const in
   return result;
 }
 
-void TranspositionTable::write(const u64 hash_key, int score, const int depth, const HashFlag flag, const int ply, int move) {
+void TranspositionTable::write(const u64 hash_key, int score, const int depth, const HashFlag flag, const int ply, Move move) {
   if(table_.empty())
     return;
 
   Entry& entry = table_[hash_key % table_.size()];
 
-  if(move == 0) {
+  if(!move) {
     const u64 old_data = entry.data.load(std::memory_order_relaxed);
     if((entry.checked_key.load(std::memory_order_relaxed) ^ old_data) == hash_key)
       move = unpacked_move(old_data);

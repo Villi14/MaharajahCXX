@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Constants.h"
+#include "Move.h"
+
 #include <array>
 #include <cassert>
 
@@ -10,13 +12,13 @@ struct MoveList {
   int count{ };
   // left uninitialized: only the first `count` are moves, and a node of the search
   // should not clear the rest
-  std::array<int, Limits::max_moves> moves;
+  std::array<Move, Limits::max_moves> moves;
 
   void clear() {
     count = 0;
   }
 
-  void add(int move) {
+  void add(const Move move) {
     assert(count < Limits::max_moves);
     moves[count++] = move;
   }
@@ -25,20 +27,20 @@ struct MoveList {
     return count;
   }
 
-  int operator[](const std::size_t index) const {
+  Move operator[](const std::size_t index) const {
     return moves[index];
   }
 
-  int& operator[](const std::size_t index) {
+  Move& operator[](const std::size_t index) {
     return moves[index];
   }
 
   // the generated moves, for range-for
-  [[nodiscard]] const int* begin() const {
+  [[nodiscard]] const Move* begin() const {
     return moves.data();
   }
 
-  [[nodiscard]] const int* end() const {
+  [[nodiscard]] const Move* end() const {
     return moves.data() + count;
   }
 };

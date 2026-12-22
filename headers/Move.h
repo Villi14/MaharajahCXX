@@ -2,7 +2,9 @@
 
 #include "Types.h"
 
-/*         binary move bits                             hexadecimal constants
+namespace maharajah {
+
+/*  A move, packed into one int:
 
     0000 0000 0000 0000 0000 0011 1111    source square       0x3f
     0000 0000 0000 0000 1111 1100 0000    target square       0xfc0
@@ -13,23 +15,97 @@
     0001 0000 0000 0000 0000 0000 0000    en passant flag     0x1000000
     0010 0000 0000 0000 0000 0000 0000    castling flag       0x2000000
 
-    A move without promotion stores no_pieces as the promoted piece, so no real
-    move ever encodes to 0 and 0 can mean "no move".
+    A move without promotion stores no_pieces as the promoted piece, so no real move is
+    all zeros: that is no_move, and a Move is true unless it is no_move.
 */
-namespace maharajah {
+class Move {
+  public:
+  // Move{ } is no_move; a plain `Move move;` is uninitialized like an int, so that a move
+  // list costs nothing to create
+  Move() = default;
 
-struct Move {
-  Squares source{ };
-  Squares target{ };
-  Pieces piece{ };
-  // no_pieces for a move without promotion
-  Pieces promoted{ no_pieces };
-  bool capture{ };
-  bool double_push{ };
-  bool en_passant{ };
-  bool castling{ };
+  static constexpr Move quiet_move(const Squares source, const Squares target, const Pieces piece) {
+    return Move(source, target, piece, no_pieces, 0);
+  }
 
-  // bit layout of an encoded move (see the table above)
+  static constexpr Move capture_move(const Squares source, const Squares target, const Pieces piece) {
+    return Move(source, target, piece, no_pieces, capture_flag);
+  }
+
+  static constexpr Move double_push_move(const Squares source, const Squares target, const Pieces pawn) {
+    return Move(source, target, pawn, no_pieces, double_push_flag);
+  }
+
+  // `target` is the square the pawn moves to, not the square of the pawn it takes
+  static constexpr Move en_passant_move(const Squares source, const Squares target, const Pieces pawn) {
+    return Move(source, target, pawn, no_pieces, capture_flag | en_passant_flag);
+  }
+
+  // Castling is stored as the king's square and its rook's square (Chess960 style);
+  // Board::make_move puts both on their castled squares.
+  static constexpr Move castling_move(const Squares king_square, const Squares rook_square, const Pieces king) {
+    return Move(king_square, rook_square, king, no_pieces, castling_flag);
+  }
+
+  static constexpr Move promotion_move(const Squares source, const Squares target, const Pieces pawn, const Pieces promoted, const bool capture) {
+    return Move(source, target, pawn, promoted, capture ? capture_flag : 0);
+  }
+
+  // the packed form, for the hash table
+  static constexpr Move from_bits(const int bits) {
+    return Move(bits);
+  }
+
+  [[nodiscard]] constexpr int bits() const {
+    return bits_;
+  }
+
+  [[nodiscard]] constexpr Squares source() const {
+    return to_square(bits_ & square_mask);
+  }
+
+  [[nodiscard]] constexpr Squares target() const {
+    return to_square((bits_ >> target_shift) & square_mask);
+  }
+
+  // the piece that moves; for a promotion the pawn
+  [[nodiscard]] constexpr Pieces piece() const {
+    return to_piece((bits_ >> piece_shift) & piece_mask);
+  }
+
+  // the piece a pawn becomes, or no_pieces
+  [[nodiscard]] constexpr Pieces promoted() const {
+    return to_piece((bits_ >> promoted_shift) & piece_mask);
+  }
+
+  [[nodiscard]] constexpr bool is_promotion() const {
+    return promoted() != no_pieces;
+  }
+
+  // en passant included
+  [[nodiscard]] constexpr bool is_capture() const {
+    return (bits_ & capture_flag) != 0;
+  }
+
+  [[nodiscard]] constexpr bool is_double_push() const {
+    return (bits_ & double_push_flag) != 0;
+  }
+
+  [[nodiscard]] constexpr bool is_en_passant() const {
+    return (bits_ & en_passant_flag) != 0;
+  }
+
+  [[nodiscard]] constexpr bool is_castling() const {
+    return (bits_ & castling_flag) != 0;
+  }
+
+  explicit constexpr operator bool() const {
+    return bits_ != 0;
+  }
+
+  friend constexpr bool operator==(Move, Move) = default;
+
+  private:
   static constexpr int square_mask{ 0x3f };
   static constexpr int piece_mask{ 0x1f };
   static constexpr int target_shift{ 6 };
@@ -40,93 +116,17 @@ struct Move {
   static constexpr int en_passant_flag{ 1 << 24 };
   static constexpr int castling_flag{ 1 << 25 };
 
-  // clang-format off
-  static int encode(const Move& move) {
-    return move.source |
-           (move.target << target_shift) |
-           (move.piece << piece_shift) |
-           (move.promoted << promoted_shift) |
-           (move.capture ? capture_flag : 0) |
-           (move.double_push ? double_push_flag : 0) |
-           (move.en_passant ? en_passant_flag : 0) |
-           (move.castling ? castling_flag : 0);
-  }
+  explicit constexpr Move(const int bits)
+      : bits_(bits) { }
 
-  static Move decode(const int move) {
-    return Move{ source_of(move),
-                 target_of(move),
-                 piece_of(move),
-                 promoted_of(move),
-                 is_capture(move),
-                 is_double_push(move),
-                 is_en_passant(move),
-                 is_castling(move) };
-  }
-  // clang-format on
+  constexpr Move(const Squares source, const Squares target, const Pieces piece, const Pieces promoted, const int flags)
+      : bits_(source | (target << target_shift) | (piece << piece_shift) | (promoted << promoted_shift) | flags) { }
 
-  // Encoded moves of each kind, as the move generator produces them.
-  static int quiet_move(const Squares source, const Squares target, const Pieces piece) {
-    return encode({ .source = source, .target = target, .piece = piece });
-  }
-
-  static int capture_move(const Squares source, const Squares target, const Pieces piece) {
-    return encode({ .source = source, .target = target, .piece = piece, .capture = true });
-  }
-
-  static int double_push_move(const Squares source, const Squares target, const Pieces pawn) {
-    return encode({ .source = source, .target = target, .piece = pawn, .double_push = true });
-  }
-
-  // `target` is the square the pawn moves to, not the square of the pawn it takes
-  static int en_passant_move(const Squares source, const Squares target, const Pieces pawn) {
-    return encode({ .source = source, .target = target, .piece = pawn, .capture = true, .en_passant = true });
-  }
-
-  // castling, stored as the king's square and its rook's square (Chess960 style);
-  // make_move puts both on their castled squares
-  static int castling_move(const Squares source, const Squares target, const Pieces king) {
-    return encode({ .source = source, .target = target, .piece = king, .castling = true });
-  }
-
-  static int promotion_move(const Squares source, const Squares target, const Pieces pawn, const Pieces promoted, const bool capture) {
-    return encode({ .source = source, .target = target, .piece = pawn, .promoted = promoted, .capture = capture });
-  }
-
-  static Squares source_of(const int move) {
-    return to_square(move & square_mask);
-  }
-
-  static Squares target_of(const int move) {
-    return to_square((move >> target_shift) & square_mask);
-  }
-
-  static Pieces piece_of(const int move) {
-    return to_piece((move >> piece_shift) & piece_mask);
-  }
-
-  static Pieces promoted_of(const int move) {
-    return to_piece((move >> promoted_shift) & piece_mask);
-  }
-
-  static bool is_capture(const int move) {
-    return (move & capture_flag) != 0;
-  }
-
-  static bool is_double_push(const int move) {
-    return (move & double_push_flag) != 0;
-  }
-
-  static bool is_en_passant(const int move) {
-    return (move & en_passant_flag) != 0;
-  }
-
-  static bool is_castling(const int move) {
-    return (move & castling_flag) != 0;
-  }
-
-  static bool is_promotion(const int move) {
-    return promoted_of(move) != no_pieces;
-  }
+  int bits_;
 };
+
+static_assert(sizeof(Move) == sizeof(int));
+
+inline constexpr Move no_move{ };
 
 } // namespace maharajah

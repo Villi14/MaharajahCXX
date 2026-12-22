@@ -60,11 +60,11 @@ string castling_text_to_move(Board& board, const string_view text) {
     return string{ text };
   MoveList list;
   board.generate_moves(list);
-  for(const int move : list) {
-    if(!Move::is_castling(move))
+  for(const Move move : list) {
+    if(!move.is_castling())
       continue;
     // stored as the king onto its rook: the rook's side of the king says which castling
-    const bool rook_kingside = (Move::target_of(move) & 7) > (Move::source_of(move) & 7);
+    const bool rook_kingside = (move.target() & 7) > (move.source() & 7);
     if(rook_kingside == kingside)
       return Board::move_to_string(move);
   }
