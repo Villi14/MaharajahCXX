@@ -1,10 +1,10 @@
 # net7: more data, and Chess960 starts
 
-Plan of 2026-12-18. State: the generator is ready (`CHESS960_SHARE`); **no data generated,
-nothing trained yet**. Runs on the training machine (Ubuntu, `~/nnue-data`); the owner starts
+Plan of 2026-12-18. **Done:** net7 (r7 + r7c, 2026-12-20) beat net6 and was itself beaten
+by net8 (r7 + r7c + r8, 120 M positions), which engine 1.8.0 ships, requantized. Runs on the training machine (Ubuntu, `~/nnue-data`); the owner starts
 generation and training. How round r6 and net6 were made: [NET6_ENDGAME.md](NET6_ENDGAME.md).
 
-**Optional.** Engine 1.8.0 ships with net6, and nothing waits on net7.
+The text below is the plan as written, when engine 1.8.0 still had net6.
 
 ## Why
 

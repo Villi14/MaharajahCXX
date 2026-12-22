@@ -48,7 +48,8 @@ Search: iterative deepening PVS with aspiration windows, a lockless transpositio
 shared by Lazy SMP threads, null-move pruning (only with at least two pieces besides king
 and pawns, against zugzwang), reverse futility pruning, internal iterative reduction, check
 extension, late-move reductions, futility, late-move and losing-capture pruning (moves that
-give check are kept), killer/history ordering with losing captures last, and SEE-pruned
+give check are kept), the improving flag (late quiet moves pruned and reduced more when the
+static evaluation is not above that of two plies ago), killer/history ordering with losing captures last, and SEE-pruned
 quiescence. Strength is set with `difficulty 1..5` (the level shown to players)
 or the lower-level `skill 1..10`.
 
@@ -171,8 +172,10 @@ node count must be the same in every build.
 UCI options: `Hash` (4-1024 MB), `Skill Level` (1-10), `Threads` (1-64, default 1; more
 than one thread searches faster but is no longer deterministic), `EvalFile` (a `.nnue`
 file; `<empty>` restores the built-in network), `UseNNUE` (`false` for the classic
-evaluation) and `Seed` (0 = default: the random stream behind the weaker skill levels is
-seeded from the system, so a fresh engine varies its games; a nonzero value repeats them). `go` accepts `depth`, `movetime`,
+evaluation), `Seed` (0 = default: the random stream behind the weaker skill levels is
+seeded from the system, so a fresh engine varies its games; a nonzero value repeats them) and
+`UCI_Chess960` (castling written as the king onto its own rook, `e1h1`, also from the orthodox
+squares; any other castling is written so anyway, and both forms are read). `go` accepts `depth`, `movetime`,
 `wtime`/`btime`/`winc`/`binc`/`movestogo` and `infinite`; a running search stops on `stop`,
 answers `isready` without stopping, and keeps any other command until it is over. After
 `go infinite` the move is held back until `stop`. The `info` lines carry `nps` and `hashfull`.

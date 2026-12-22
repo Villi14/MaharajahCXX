@@ -43,12 +43,17 @@ for node counts and speed of this engine alone.
 - `nnue/` — a data round and a network on the training machine (Linux, `~/nnue-data`):
   `check.sh` prints the binaries, networks, data files and machine state; `gen.sh HOURS`
   generates `ROUND/chunk_NNNN.txt` with a teacher network until the time is over;
-  `train.sh NAME` trains on r4o + r5 + r6 + r7 (those that exist) with mirroring; `match_nets.sh NEW BASE` plays
+  `train.sh NAME` trains on r4o + r5 + r6 + r7 + r7c (those that exist, or `DATA=`) with
+  mirroring, and with `INIT=` / `RATE=` fine-tunes a finished network; `match_nets.sh NEW BASE` plays
   one SPRT match per opening set; `ccrl_match.sh l5|ladder|all` plays the UCI engine
   against Stash versions with CCRL Blitz ratings in cutechess-cli (the measurement in
   [STRENGTH.md](../STRENGTH.md); `ccrl_match.sh one 10 stash-27.0 400` plays a single
   match); `env.sh` holds the shared settings. Settings are environment variables, see
   each script.
+- `nnue_train.cpp` (`maharajah_nnue_train`, built only when CMake finds libtorch) — trains
+  the network on `FEN;score;result` lines; `check` compares its gradients with libtorch's,
+  `requantize` picks the integer output weights that bring the engine closest to the float
+  network. Usage at the top of the file.
 - `ask_engine.py` — asks the UCI engine for its move in a position at an app difficulty
   level.
 - `endgame_suite.py` — plays ~24 classic endgames (KBNK, Lucena, Philidor, dead draws) out

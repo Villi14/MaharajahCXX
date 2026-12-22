@@ -31,6 +31,7 @@ an [[Open Source Engines|open source chess engine]] by [[Oleksandr Velykotskyi]]
 Maharajah is [[UCI]] compatible and also exports a C interface used by the author's chess apps, site and server.
 It derives from [[BBC]] 1.2 by [[Maksim Korzh]] <ref>[https://github.com/maksimKorzh/bbc/blob/master/src/old_versions/bbc_1.2.c bbc/bbc_1.2.c at master · maksimKorzh/bbc · GitHub]</ref>, via the author's C engine MaharajahC <ref>[https://github.com/Villi14/MaharajahC GitHub - Villi14/MaharajahC]</ref>, and was ported to C++ in 2026.
 The engine also plays [[Chess Variants|variants]] with the compound pieces Archbishop (bishop + knight), Chancellor (rook + knight) and Amazon or "Maharajah" (queen + knight), which are handled throughout move generation, [[Static Exchange Evaluation|SEE]], evaluation and draw rules.
+It also plays [[Chess960]] (UCI option ''UCI_Chess960'', xboard variant ''fischerandom'').
 Version 1.0.0 was the first release on GitHub, in October 2026 <ref>[https://github.com/Villi14/MaharajahCXX/releases Releases · Villi14/MaharajahCXX · GitHub]</ref>.
 
 =Features=
