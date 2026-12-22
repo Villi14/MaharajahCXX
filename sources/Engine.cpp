@@ -18,9 +18,9 @@ void TimeControl::set_movetime(const int movetime_ms) {
 
 unsigned int Random::entropy_seed() {
   std::random_device device;
-  const unsigned int seed = device();
+  const unsigned int entropy = device();
   // xorshift never leaves the zero state
-  return seed ? seed : Random::seed;
+  return entropy ? entropy : seed;
 }
 
 Engine::Engine() {

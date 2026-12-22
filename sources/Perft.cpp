@@ -72,7 +72,7 @@ void Perft::perft_test(int depth) {
   MoveList moves_list;
   board_.generate_moves(moves_list);
 
-  long start = get_time_ms();
+  const auto start = get_time_ms();
 
   u64 total_nodes = 0;
   for(const int move : moves_list) {

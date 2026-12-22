@@ -571,11 +571,11 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 
       int rook_file{ -1 };
       if(letter == 'K') {
-        for(int file{ 7 }; file > king_file && rook_file < 0; --file)
-          rook_file = get_bit(rooks, to_square(home + file)) ? file : -1;
+        for(int candidate{ 7 }; candidate > king_file && rook_file < 0; --candidate)
+          rook_file = get_bit(rooks, to_square(home + candidate)) ? candidate : -1;
       } else if(letter == 'Q') {
-        for(int file{ }; file < king_file && rook_file < 0; ++file)
-          rook_file = get_bit(rooks, to_square(home + file)) ? file : -1;
+        for(int candidate{ }; candidate < king_file && rook_file < 0; ++candidate)
+          rook_file = get_bit(rooks, to_square(home + candidate)) ? candidate : -1;
       } else if(letter - 'A' != king_file && get_bit(rooks, to_square(home + letter - 'A'))) {
         rook_file = letter - 'A';
       }
