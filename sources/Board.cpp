@@ -118,6 +118,192 @@ bool en_passant_possible(const BoardState& state) {
   return get_bit(state.bitboards[colored(P, mover)], pawn) && !get_bit(occupied, passed) && !get_bit(occupied, start);
 }
 
+// The steps of Board::parse_fen, in the order it takes them. Each reads one field into
+// `state`; an error is the message for the user.
+using FenResult = expected<void, string_view>;
+
+// D / d is a pawn that may still double-step (H. G. Muller's notation): it goes into
+// pawn_unmoved, like a square of field 8.
+FenResult parse_placement(const string_view field, BoardState& state) {
+  constexpr string_view error{ "invalid fen: piece placement" };
+  int rank{ }, file{ };
+  for(const char ch : field) {
+    if(ch == '/') {
+      if(file != BoardGeometry::files || ++rank >= BoardGeometry::ranks)
+        return unexpected(error);
+      file = 0;
+    } else if(ch >= '1' && ch <= '8') {
+      file += ch - '0';
+      if(file > BoardGeometry::files)
+        return unexpected(error);
+    } else {
+      const bool double_step = ch == 'D' || ch == 'd';
+      const char piece_char = double_step ? (ch == 'D' ? 'P' : 'p') : ch;
+      const auto piece = Fen::piece_chars.find(piece_char);
+      if(piece == string_view::npos || file >= BoardGeometry::files)
+        return unexpected(error);
+      const Squares square = to_square(rank * BoardGeometry::ranks + file);
+      set_bit(state.bitboards[piece], square);
+      if(double_step)
+        set_bit(state.pawn_unmoved, square);
+      ++file;
+    }
+  }
+  if(rank != BoardGeometry::ranks - 1 || file != BoardGeometry::files)
+    return unexpected(error);
+  return { };
+}
+
+FenResult parse_side(const string_view field, BoardState& state) {
+  if(field != "w" && field != "b")
+    return unexpected("invalid fen: side to move");
+  state.side = field == "w" ? white : black;
+  return { };
+}
+
+// The rook an (uppercase) castling letter means for the king on `king`: K / Q the outermost
+// one on that side of it, A-H the one on that file; no_square without such a rook.
+Squares castling_rook(const char letter, const Squares king, const u64 rooks) {
+  const int king_file = file_of(king);
+  const int home = king - king_file;
+  if(letter == 'K') {
+    for(int file{ BoardGeometry::files - 1 }; file > king_file; --file) {
+      if(get_bit(rooks, to_square(home + file)))
+        return to_square(home + file);
+    }
+    return no_square;
+  }
+  if(letter == 'Q') {
+    for(int file{ }; file < king_file; ++file) {
+      if(get_bit(rooks, to_square(home + file)))
+        return to_square(home + file);
+    }
+    return no_square;
+  }
+  const Squares square = to_square(home + letter - 'A');
+  return square != king && get_bit(rooks, square) ? square : no_square;
+}
+
+// Sets the rights in `state` and returns their paths. A right without its king and rook on
+// the home rank is dropped.
+expected<CastlingSetup, string_view> parse_castling(const string_view field, BoardState& state) {
+  CastlingSetup setup = CastlingSetup::orthodox();
+  if(field == "-")
+    return setup;
+
+  array<bool, 2> side_listed{ };
+  for(const char ch : field) {
+    const bool upper = ch >= 'A' && ch <= 'Z';
+    const char letter = static_cast<char>(upper ? ch : ch - 'a' + 'A');
+    if(letter != 'K' && letter != 'Q' && (letter < 'A' || letter > 'H'))
+      return unexpected("invalid fen: castling rights");
+
+    const Colors color = upper ? white : black;
+    const u64 home_rank = color == white ? rank_span(a1, h1) : rank_span(a8, h8);
+    const u64 kings = state.bitboards[colored(K, color)] & home_rank;
+    if(!kings)
+      continue;
+    const Squares king = get_ls1b_index(kings);
+    const Squares rook = castling_rook(letter, king, state.bitboards[colored(R, color)]);
+    if(rook == no_square)
+      continue;
+
+    // the first right named for a side replaces that side's orthodox paths
+    if(!side_listed[color]) {
+      side_listed[color] = true;
+      setup.set(color * 2, CastlingPath{ });
+      setup.set(color * 2 + 1, CastlingPath{ });
+    }
+    const int index = color * 2 + (rook > king ? 0 : 1);
+    setup.set(index, CastlingSetup::path(king, rook));
+    state.castle |= castling_rights[index];
+  }
+  return setup;
+}
+
+// Requires the pieces and the side to move. Like a castling right without its rook, a square
+// no pawn can have just passed over is dropped: capturing there would take a piece of its own
+// side or nothing at all.
+FenResult parse_en_passant(const string_view field, BoardState& state) {
+  if(field == "-")
+    return { };
+  state.en_passant = parse_square(field);
+  if(state.en_passant == no_square)
+    return unexpected("invalid fen: en passant square");
+  if(!en_passant_possible(state))
+    state.en_passant = no_square;
+  return { };
+}
+
+// field 8, e.g. "e3d6"; empty or "-" for none
+FenResult parse_unmoved_pawns(const string_view field, BoardState& state) {
+  constexpr string_view error{ "invalid fen: unmoved pawns" };
+  if(field.empty() || field == "-")
+    return { };
+  if(field.size() % 2 != 0)
+    return unexpected(error);
+  for(size_t i{ }; i < field.size(); i += 2) {
+    const Squares square = parse_square(field.substr(i, 2));
+    if(square == no_square)
+      return unexpected(error);
+    set_bit(state.pawn_unmoved, square);
+  }
+  return { };
+}
+
+// No field 7: a side marking its pawns D / d double-steps by them, another by rank; a side
+// holding a compound piece promotes to the compound pieces.
+void apply_rules_by_pieces(BoardState& state) {
+  const u64 home = state.home_rank_pawns();
+  for(const Colors color : { white, black }) {
+    const u64 pawns = state.bitboards[colored(P, color)];
+    state.compound_promotion[color] = state.has_compound_pieces(color);
+    if(!(state.pawn_unmoved & pawns))
+      state.pawn_unmoved |= home & pawns;
+  }
+}
+
+// The first form of field 7: a variant side's pawns double-step by field 8 (or D / d), a
+// classic side's by rank; a variant side promotes to the compound pieces and never castles.
+void apply_rules_by_side(const array<bool, 2>& side_variant, BoardState& state) {
+  const u64 home = state.home_rank_pawns();
+  state.compound_promotion = side_variant;
+  for(const Colors color : { white, black }) {
+    const u64 pawns = state.bitboards[colored(P, color)];
+    if(side_variant[color])
+      state.castle &= color == white ? ~(wk | wq) : ~(bk | bq);
+    else
+      state.pawn_unmoved = (state.pawn_unmoved & ~pawns) | (home & pawns);
+  }
+}
+
+// Fields 7 and 8 (empty when absent): how each side's pawns double-step and promote.
+FenResult parse_rules(const string_view variant_field, const string_view pawn_field, BoardState& state) {
+  if(const auto pawns = parse_unmoved_pawns(pawn_field, state); !pawns)
+    return pawns;
+  state.standard_rules = !state.has_compound_pieces();
+
+  if(variant_field.empty()) {
+    apply_rules_by_pieces(state);
+  } else {
+    const auto variant = parse_variant_field(variant_field);
+    if(!variant)
+      return unexpected("invalid fen: variant rules");
+    if(!variant->promotion_list) {
+      apply_rules_by_side(variant->compound, state);
+    } else {
+      // second form: D / d alone gives the double step, the list alone the promotions
+      if(!pawn_field.empty())
+        return unexpected("invalid fen: unmoved pawns");
+      state.compound_promotion = variant->compound;
+    }
+  }
+
+  // squares of field 8 without a pawn
+  state.pawn_unmoved &= state.bitboards[P] | state.bitboards[p];
+  return { };
+}
+
 } // namespace
 
 CastlingPath CastlingSetup::path(const Squares king_from, const Squares rook_from) {
@@ -509,155 +695,22 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 
   // parse into a temporary so a malformed FEN leaves the board untouched
   BoardState parsed{ };
-  // D / d: a pawn that may still double-step (H. G. Muller's notation); it reads
-  // like a square of field 8 and marks its side as variant when field 7 is absent
-  array<bool, 2> has_double_step_letter{ };
-
-  int rank{ }, file{ };
-  for(const char ch : placement) {
-    if(ch == '/') {
-      if(file != BoardGeometry::files || ++rank >= BoardGeometry::ranks)
-        return unexpected("invalid fen: piece placement");
-      file = 0;
-    } else if(ch >= '1' && ch <= '8') {
-      file += ch - '0';
-      if(file > BoardGeometry::files)
-        return unexpected("invalid fen: piece placement");
-    } else {
-      const bool double_step = ch == 'D' || ch == 'd';
-      const char piece_char = double_step ? (ch == 'D' ? 'P' : 'p') : ch;
-      const auto piece = Fen::piece_chars.find(piece_char);
-      if(piece == string_view::npos || file >= BoardGeometry::files)
-        return unexpected("invalid fen: piece placement");
-      const Squares square = to_square(rank * BoardGeometry::ranks + file);
-      set_bit(parsed.bitboards[piece], square);
-      if(double_step) {
-        set_bit(parsed.pawn_unmoved, square);
-        has_double_step_letter[ch == 'D' ? white : black] = true;
-      }
-      ++file;
-    }
-  }
-  if(rank != BoardGeometry::ranks - 1 || file != BoardGeometry::files)
-    return unexpected("invalid fen: piece placement");
-
-  if(side_field == "w")
-    parsed.side = white;
-  else if(side_field == "b")
-    parsed.side = black;
-  else
-    return unexpected("invalid fen: side to move");
-
-  // castling: K / Q / k / q take the outermost rook on that side of the king, a file
-  // letter (A-H / a-h) the rook on that file; a right without its king and rook on the
-  // home rank is dropped
-  CastlingSetup parsed_castling = CastlingSetup::orthodox();
-  if(castle_field != "-") {
-    array<bool, 2> side_listed{ };
-    for(const char ch : castle_field) {
-      const bool upper = ch >= 'A' && ch <= 'Z';
-      const char letter = static_cast<char>(upper ? ch : ch - 'a' + 'A');
-      if(letter != 'K' && letter != 'Q' && (letter < 'A' || letter > 'H'))
-        return unexpected("invalid fen: castling rights");
-
-      const Colors color = upper ? white : black;
-      const int home = color == white ? a1 : a8;
-      const u64 kings = parsed.bitboards[colored(K, color)] & rank_span(to_square(home), to_square(home + 7));
-      if(!kings)
-        continue;
-      const Squares king_square = get_ls1b_index(kings);
-      const int king_file = file_of(king_square);
-      const u64 rooks = parsed.bitboards[colored(R, color)];
-
-      int rook_file{ -1 };
-      if(letter == 'K') {
-        for(int candidate{ 7 }; candidate > king_file && rook_file < 0; --candidate)
-          rook_file = get_bit(rooks, to_square(home + candidate)) ? candidate : -1;
-      } else if(letter == 'Q') {
-        for(int candidate{ }; candidate < king_file && rook_file < 0; ++candidate)
-          rook_file = get_bit(rooks, to_square(home + candidate)) ? candidate : -1;
-      } else if(letter - 'A' != king_file && get_bit(rooks, to_square(home + letter - 'A'))) {
-        rook_file = letter - 'A';
-      }
-      if(rook_file < 0)
-        continue;
-
-      // the first right named for a side replaces that side's orthodox paths
-      if(!side_listed[color]) {
-        side_listed[color] = true;
-        parsed_castling.set(color * 2, CastlingPath{ });
-        parsed_castling.set(color * 2 + 1, CastlingPath{ });
-      }
-      const int index = color * 2 + (rook_file > king_file ? 0 : 1);
-      parsed_castling.set(index, CastlingSetup::path(king_square, to_square(home + rook_file)));
-      parsed.castle |= castling_rights[index];
-    }
-  }
-
-  if(en_passant_field != "-") {
-    parsed.en_passant = parse_square(en_passant_field);
-    if(parsed.en_passant == no_square)
-      return unexpected("invalid fen: en passant square");
-    // like a castling right without its rook, a square no pawn can have just passed over is
-    // dropped: capturing there would take a piece of its own side or nothing at all
-    if(!en_passant_possible(parsed))
-      parsed.en_passant = no_square;
-  }
-
+  if(const auto placed = parse_placement(placement, parsed); !placed)
+    return placed;
+  if(const auto side = parse_side(side_field, parsed); !side)
+    return side;
+  const auto parsed_castling = parse_castling(castle_field, parsed);
+  if(!parsed_castling)
+    return unexpected(parsed_castling.error());
+  if(const auto en_passant = parse_en_passant(en_passant_field, parsed); !en_passant)
+    return en_passant;
   if(!halfmove_field.empty())
     from_chars(halfmove_field.data(), halfmove_field.data() + halfmove_field.size(), parsed.halfmove);
-
-  if(!pawn_field.empty() && pawn_field != "-") {
-    if(pawn_field.size() % 2 != 0)
-      return unexpected("invalid fen: unmoved pawns");
-    for(size_t i{ }; i < pawn_field.size(); i += 2) {
-      const Squares square = parse_square(string_view(pawn_field).substr(i, 2));
-      if(square == no_square)
-        return unexpected("invalid fen: unmoved pawns");
-      set_bit(parsed.pawn_unmoved, square);
-    }
-  }
-
-  parsed.standard_rules = !parsed.has_compound_pieces();
-
-  optional<VariantField> variant{ };
-  if(!variant_field.empty()) {
-    variant = parse_variant_field(variant_field);
-    if(!variant)
-      return unexpected("invalid fen: variant rules");
-  }
-
-  if(variant && variant->promotion_list) {
-    // second form: D / d alone gives the double step, the list alone the promotions
-    if(!pawn_field.empty())
-      return unexpected("invalid fen: unmoved pawns");
-    parsed.compound_promotion = variant->compound;
-  } else if(variant) {
-    // first form: a variant side's pawns double-step by field 8 (or D / d), a classic
-    // side's by rank; a variant side promotes to the compound pieces and never castles
-    const array<bool, 2>& side_variant = variant->compound;
-    parsed.compound_promotion = side_variant;
-    const u64 variant_pawns = (side_variant[white] ? parsed.bitboards[P] : zero) | (side_variant[black] ? parsed.bitboards[p] : zero);
-    const u64 classic_pawns = parsed.home_rank_pawns() & ~variant_pawns;
-    parsed.pawn_unmoved = (parsed.pawn_unmoved & variant_pawns) | classic_pawns;
-    if(side_variant[white])
-      parsed.castle &= ~(wk | wq);
-    if(side_variant[black])
-      parsed.castle &= ~(bk | bq);
-  } else {
-    // no field 7: a side marking its pawns D / d double-steps by them, another by rank;
-    // a side holding a compound piece promotes to the compound pieces
-    parsed.compound_promotion = { parsed.has_compound_pieces(white), parsed.has_compound_pieces(black) };
-    const u64 home = parsed.home_rank_pawns();
-    if(!has_double_step_letter[white])
-      parsed.pawn_unmoved |= home & parsed.bitboards[P];
-    if(!has_double_step_letter[black])
-      parsed.pawn_unmoved |= home & parsed.bitboards[p];
-  }
-  parsed.pawn_unmoved &= parsed.bitboards[P] | parsed.bitboards[p];
+  if(const auto rules = parse_rules(variant_field, pawn_field, parsed); !rules)
+    return rules;
 
   state = parsed;
-  castling = parsed_castling;
+  castling = *parsed_castling;
   update_occupancies();
   state.hash_key = generate_hash_key(state);
 
