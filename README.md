@@ -18,7 +18,8 @@ Play it at [maharajah.one](https://maharajah.one), see the
 Binaries for Linux, Windows and macOS are on the
 [releases page](https://github.com/Villi14/MaharajahCXX/releases). The engine is small: a
 single file with the network built in, about 2 MB on Windows and macOS and 4.3 MB on Linux
-(statically linked), and no separate network file to download. At full strength the
+(statically linked), and no separate network file to download; the network itself is 1.7 MB,
+where many NNUE engines carry networks of tens of megabytes. At full strength the
 engine plays at about 3075 on the CCRL Blitz scale (version 1.4.0, one thread, the SSE2 `x64`
 build; `x64-avx2` is about 18 % faster and somewhat stronger); the levels
 and how they were measured are in [STRENGTH.md](STRENGTH.md).
