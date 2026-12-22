@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """The kinds of game in NNUE training data, and the gen shares that even them out.
 
-Every line of the data is "FEN;score;result". FEN field 7 tells the kind of game:
-  no field 7 / "-"  orthodox against orthodox  (the start position)
-  "V" or "v"        orthodox against variant   (gen MIXED_SHARE)
-  "Vv"              variant against variant    (gen ANY_SHARE, WIDE_SHARE, CUSTOM_SHARE)
+Every line of the data is "FEN;score;result". The FEN tells the kind of game:
+  orthodox against orthodox  (the start position)
+  orthodox against variant   (gen MIXED_SHARE)
+  variant against variant    (gen ANY_SHARE, WIDE_SHARE, CUSTOM_SHARE)
+Engine 1.7 and earlier wrote it in field 7: none / "-", "V" or "v", "Vv". Engine 1.8 writes H. G. Muller's
+form (D / d pawns, the promotion list in field 7); there a side counts as variant if it
+promotes to M, C, A, holds one of them or has a D / d off its home rank. A variant army of
+orthodox pieces whose pawns have all left their start squares reads as orthodox: shares
+are estimates anyway.
 
   data_mix.py DATA_GLOB [DATA_GLOB ...]
       positions and games of each kind
@@ -29,10 +34,24 @@ GEN_NAME = {"orthodox-orthodox": "start position (the rest)", "orthodox-variant"
             "variant-variant": "ANY_SHARE"}
 
 
-def kind_of(flag):
-    if flag in ("", "-"):
-        return KINDS[0]
-    return KINDS[2] if flag == "Vv" else KINDS[1]
+def variant_sides(fen):
+    """(white, black): whether each side plays a variant army."""
+    flag = fen[6] if len(fen) > 6 else ""
+    if flag and set(flag) <= set("Vv-"):
+        return "V" in flag, "v" in flag
+    ranks = fen[0].split("/")
+    sides = []
+    for upper, home in ((True, 6), (False, 1)):
+        compound = "MCA" if upper else "mca"
+        double = "D" if upper else "d"
+        off_home = any(double in rank for index, rank in enumerate(ranks) if index != home)
+        sides.append(any(ch in flag or ch in fen[0] for ch in compound) or off_home)
+    return tuple(sides)
+
+
+def kind_of(fen):
+    white, black = variant_sides(fen)
+    return KINDS[white + black]
 
 
 def count_file(path):
@@ -41,7 +60,7 @@ def count_file(path):
     with open(path, encoding="ascii", errors="replace") as data:
         for line in data:
             fen = line.split(";", 1)[0].split(" ")
-            kind = kind_of(fen[6] if len(fen) > 6 else "")
+            kind = kind_of(fen)
             men = sum(ch.isalpha() for ch in fen[0])
             positions[kind] += 1
             if men > previous_men or kind != previous_kind:

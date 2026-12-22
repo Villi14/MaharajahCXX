@@ -64,6 +64,22 @@ const PerftCase perft_cases[] = {
   { "variant_promotion_capture_d4", "4k3/1P4P1/8/2m5/5A2/8/1p4p1/4K3 b - - 0 1 Vv -", 4, 766520 },
   { "variant_en_passant_d4", "4k3/8/8/2PpP3/8/8/8/M3K2c w - d6 0 1 Vv -", 4, 16763 },
   { "variant_knight_checks_d4", "m3k3/8/8/8/8/8/2PPP3/1N2K2C w - - 0 1 Vv c2d2e2", 4, 266451 },
+  // Chess960 (Shredder-FEN castling rights), counted with Stockfish (UCI_Chess960 true);
+  // the first three are on https://www.chessprogramming.org/Chess960_Perft_Results
+  { "chess960_hfhf_d4", "bqnb1rkr/pp3ppp/3ppn2/2p5/5P2/P2P4/NPP1P1PP/BQ1BNRKR w HFhf - 2 9", 4, 326672 },
+  { "chess960_hehe_d4", "2nnrbkr/p1qppppp/8/1ppb4/6PP/3PP3/PPP2P2/BQNNRBKR w HEhe - 1 9", 4, 667366 },
+  { "chess960_ge_d4", "b1q1rrkb/pppppppp/3nn3/8/P7/1PPP4/4PPPP/BQNNRKRB w GE - 1 9", 4, 273318 },
+  { "chess960_fbfb_d4", "nrk1brnb/pp1ppppp/8/2p5/3P4/1P1q4/P1P1PPPP/NRK1BRNB w FBfb - 0 9", 4, 877936 },
+  { "chess960_eaea_d4", "r1k1rnnb/pp1pppp1/2p4p/8/3P4/1q6/PPPQPPPP/R1K1RNNB w EAea - 0 9", 4, 1494825 },
+  // the king already on g1: O-O moves only the rook
+  { "chess960_king_on_g1_d4", "4k3/8/8/8/8/8/8/R5KR w HA - 0 1", 4, 16219 },
+  // O-O-O from b1 with the rook on a1, the b-file attacked
+  { "chess960_king_b1_attacked_d4", "1r2k3/8/8/8/8/8/8/RK5R w HA - 0 1", 4, 15298 },
+  // the rook on b1 next to the king, an enemy rook behind it on a1
+  { "chess960_rook_shields_d4", "4k3/8/8/8/8/8/8/rRK4R w HB - 0 1", 4, 57884 },
+  { "chess960_inner_rooks_d4", "r3k1rq/8/8/8/8/8/8/R1K3R1 w GAga - 0 1", 4, 542833 },
+  // O-O-O where the king lands on c1 while its own rook sits on f1
+  { "chess960_landing_attacked_d4", "4k3/8/8/8/8/8/8/5RKq w F - 0 1", 4, 4599 },
 };
 
 class perft_test_fixture : public testing::TestWithParam<PerftCase> {

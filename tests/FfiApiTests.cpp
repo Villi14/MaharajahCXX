@@ -119,27 +119,29 @@ TEST_F(ffi_api_test_fixture, apply_move_rejects_garbage_and_illegal_moves) {
 TEST_F(ffi_api_test_fixture, get_fen_reports_en_passant_castling_and_clocks) {
   ASSERT_TRUE(mah_set_position_startpos());
   ASSERT_TRUE(mah_apply_move("e2e4"));
-  EXPECT_EQ(get_fen(1), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 -");
+  EXPECT_EQ(get_fen(1), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
 
   // a king move drops both castling rights of its side and increments the clock;
   // the caller's fullmove number is echoed back
   ASSERT_TRUE(mah_set_position_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 5 9 "));
   ASSERT_TRUE(mah_apply_move("e1f1"));
-  EXPECT_EQ(get_fen(9), "r3k2r/8/8/8/8/8/8/R4K1R b kq - 6 9 -");
+  EXPECT_EQ(get_fen(9), "r3k2r/8/8/8/8/8/8/R4K1R b kq - 6 9");
 
   array<char, 8> small{ };
   EXPECT_FALSE(mah_get_fen(small.data(), static_cast<int>(small.size()), 1));
 }
 
-TEST_F(ffi_api_test_fixture, get_fen_round_trips_the_unmoved_pawn_field) {
+TEST_F(ffi_api_test_fixture, get_fen_round_trips_the_unmoved_pawns) {
+  // the first form is written in the second: the h6 pawn becomes d
   ASSERT_TRUE(mah_set_position_fen("8/5p2/7p/1K6/4a3/5k2/8/8 b - - 25 44 Vv h6"));
-  EXPECT_EQ(get_fen(44), "8/5p2/7p/1K6/4a3/5k2/8/8 b - - 25 44 Vv h6");
+  EXPECT_EQ(get_fen(44), "8/5p2/7d/1K6/4a3/5k2/8/8 b - - 25 44 QRBNMCAqrbnmca");
 
-  // once the h6 pawn moves its right is spent and field 8 collapses to "-"
+  // once the h6 pawn moves its right is spent
   ASSERT_TRUE(mah_apply_move("h6h5"));
   const string fen = get_fen(45);
-  EXPECT_EQ(fen, "8/5p2/8/1K5p/4a3/5k2/8/8 w - - 0 45 Vv -");
+  EXPECT_EQ(fen, "8/5p2/8/1K5p/4a3/5k2/8/8 w - - 0 45 QRBNMCAqrbnmca");
   EXPECT_TRUE(mah_set_position_fen(fen.c_str()));
+  EXPECT_EQ(get_fen(45), fen);
 }
 
 TEST_F(ffi_api_test_fixture, fen_without_one_king_per_side_is_rejected) {
@@ -162,14 +164,14 @@ TEST_F(ffi_api_test_fixture, rules_profiles_control_the_halfmove_draw_rules) {
   EXPECT_FALSE(live.board.state.standard_rules);
 }
 
-// forcing variant rules keeps a variant side's field 8 and gives a classic side's
-// home-rank pawns their one double step
+// forcing variant rules keeps the unmoved pawns the FEN gave (a classic side's are its
+// home-rank pawns) and adds the compound promotions
 TEST_F(ffi_api_test_fixture, variant_profile_keeps_the_pawn_history) {
   ASSERT_TRUE(mah_set_position_fen_with_rules("4k3/p7/2p5/8/8/2P5/P7/4K3 w - - 0 1 ", mah_rules_variant));
-  EXPECT_EQ(get_fen(1), "4k3/p7/2p5/8/8/2P5/P7/4K3 w - - 0 1 Vv a7a2");
+  EXPECT_EQ(get_fen(1), "4k3/d7/2p5/8/8/2P5/D7/4K3 w - - 0 1 QRBNMCAqrbnmca");
 
   ASSERT_TRUE(mah_set_position_fen_with_rules("4k3/p7/2p5/8/8/2P5/P7/4K3 w - - 0 1 Vv c3c6", mah_rules_variant));
-  EXPECT_EQ(get_fen(1), "4k3/p7/2p5/8/8/2P5/P7/4K3 w - - 0 1 Vv c6c3");
+  EXPECT_EQ(get_fen(1), "4k3/p7/2d5/8/8/2D5/P7/4K3 w - - 0 1 QRBNMCAqrbnmca");
 }
 
 TEST_F(ffi_api_test_fixture, amazon_promotion_under_the_variant_profile) {
@@ -178,6 +180,12 @@ TEST_F(ffi_api_test_fixture, amazon_promotion_under_the_variant_profile) {
 
   ASSERT_TRUE(mah_set_position_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1 "));
   EXPECT_FALSE(mah_apply_move("a7a8mx"));
+  // a FEN with promotion lists keeps them under the variant profile
+  ASSERT_TRUE(mah_set_position_fen_with_rules("7k/P7/8/8/8/8/8/K7 w - - 0 1 QRBNqrbn", mah_rules_variant));
+  EXPECT_FALSE(mah_apply_move("a7a8m"));
+  EXPECT_TRUE(mah_apply_move("a7a8q"));
+  ASSERT_TRUE(mah_set_position_fen_with_rules("7k/P7/8/8/8/8/8/K7 w - - 0 1 QRBNMCAqrbn", mah_rules_variant));
+  EXPECT_TRUE(mah_apply_move("a7a8m"));
 }
 
 TEST_F(ffi_api_test_fixture, pawns_on_the_edge_ranks_are_accepted_and_searched) {

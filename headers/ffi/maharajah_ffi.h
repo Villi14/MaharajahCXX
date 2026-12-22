@@ -37,7 +37,9 @@ FFI_PLUGIN_EXPORT int mah_init(void);
 FFI_PLUGIN_EXPORT int mah_set_position_fen(const char* fen);
 
 // Set position from a FEN string with an explicit rules profile.
-// rules_profile: 0 = auto, 1 = standard, 2 = variant.
+// rules_profile: 0 = auto, 1 = standard, 2 = variant (no castling, no
+// fifty-move rule; promotion to M, C, A for both sides only when the FEN has
+// no field 7, otherwise the FEN's promotion lists stand).
 // A FEN without exactly one king per side is rejected (returns 0) and the
 // engine is left on a safe startpos.
 // Returns 1 on success, 0 on failure.
@@ -51,15 +53,14 @@ FFI_PLUGIN_EXPORT int mah_set_position_startpos(void);
 // Returns 1 if the move was applied, 0 if invalid/illegal.
 FFI_PLUGIN_EXPORT int mah_apply_move(const char* move);
 
-// Serialize the current position to a FEN string with the six standard
-// fields, field 7 (per-side variant rights, always emitted) and field 8
-// (unmoved-pawn squares, emitted only when the position was loaded with
-// per-pawn state), so a get_fen -> set_fen round-trip is lossless.
+// Serialize the current position to a FEN string: the six standard fields
+// for ordinary chess, otherwise H. G. Muller's form (D / d for the pawns that
+// may still double-step, field 7 = both sides' promotion lists, e.g.
+// "QRBNMCAqrbn"), so a get_fen -> set_fen round-trip is lossless.
 // The engine does not track the fullmove number, so it is supplied by the
 // caller via fullmove_number (values below 1 are clamped to 1) and written as
 // the sixth FEN field. The other fields are read from live engine state.
-// out_len should be at least 128 to hold any legal position (field 8 can add
-// up to 16 square names). Returns 1 on success, 0 on failure (bad args /
+// out_len should be at least 128 to hold any legal position. Returns 1 on success, 0 on failure (bad args /
 // buffer too small).
 FFI_PLUGIN_EXPORT int mah_get_fen(char* out_fen, int out_len, int fullmove_number);
 

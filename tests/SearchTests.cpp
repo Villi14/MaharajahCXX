@@ -7,8 +7,11 @@
 #include "TestAccess.h"
 #include "gtest/gtest.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <memory>
+#include <set>
 #include <sstream>
 
 using namespace std;
@@ -339,7 +342,8 @@ TEST(scores_test, mate_in_moves_counts_moves_for_both_sides) {
 TEST_F(search_test_fixture, uci_position_fen_with_moves_keeps_the_fen_fields) {
   // the moves list must not be read as the optional variant / unmoved-pawn FEN fields
   (void)run_uci(game, "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 moves e2e4 e7e5\nquit\n");
-  EXPECT_EQ(board().state.pawn_unmoved, zero);
+  EXPECT_EQ(board().state.pawn_unmoved, board().state.home_rank_pawns());
+  EXPECT_EQ(count_bits(board().state.pawn_unmoved), 14);
   EXPECT_EQ(board().repetition_index, 2);
   EXPECT_NE(game.parse_move("d2d4"), 0);
 }
@@ -502,6 +506,9 @@ TEST_F(search_test_fixture, uci_stop_ends_a_search_early) {
 // limit of its own (r6 data generation, 2026-11-19: two threads stuck for an hour).
 TEST_F(search_test_fixture, a_search_that_cannot_finish_one_ply_still_moves_on_time) {
   ASSERT_TRUE(game.parse_fen("4k3/8/nnnnnnnn/qqqqqqqq/QQQQQQQQ/NNNNNNNN/8/4K3 w - - 0 1"));
+  // the classic evaluation: net8 orders and prunes this quiescence well enough to finish
+  // the first ply in time (net6 did not), and the fallback would go untested
+  engine().eval_config.eval_mode = EvalMode::classic;
   engine().time_control.set_movetime(50);
   const auto start = chrono::steady_clock::now();
   const SearchResult result = run_search(engine(), Limits::max_ply);
@@ -606,4 +613,19 @@ TEST_F(search_test_fixture, uci_threads_option_is_clamped_and_searches) {
 
   (void)run_uci(game, "setoption name Threads value 1000\nquit\n");
   EXPECT_EQ(engine().threads, Engine::max_threads);
+}
+
+// A hand-placed position may hold more men than an army. This one has 347 moves; the
+// move list used to end at 256 and was written past its end.
+TEST_F(search_test_fixture, position_with_more_than_256_moves_is_listed_and_searched) {
+  ASSERT_TRUE(game.parse_fen("MMMMMMrk/M5pp/M6M/M2MM2M/M2MM2M/M6M/M6M/KMMMMMMM w - - 0 1"));
+  const auto list = std::make_unique<MoveList>();
+  board().generate_moves(*list);
+  EXPECT_EQ(list->size(), 347U);
+  EXPECT_EQ(std::set<int>(list->begin(), list->end()).size(), 347U);
+
+  // helper threads have the smallest stack the search runs on
+  engine().threads = 2;
+  const SearchResult result = run_search(engine(), 2);
+  EXPECT_NE(std::find(list->begin(), list->end(), result.best_move), list->end());
 }

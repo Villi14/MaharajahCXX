@@ -3,6 +3,7 @@
 #include "BoardState.h"
 #include "MoveList.h"
 
+#include <array>
 #include <cassert>
 #include <expected>
 #include <string>
@@ -11,9 +12,45 @@
 
 namespace maharajah {
 
+// One castling right's move (wk, wq, bk, bq): where the king and the rook stand and
+// land, the squares that must be empty apart from those two, and the squares the king
+// starts on, passes and lands on, none of which may be attacked. In Chess960 the king
+// and the rook start anywhere on the home rank, the king between the rooks; they always
+// land as in chess (king g / c, rook f / d).
+struct CastlingPath {
+  Squares king_from{ no_square };
+  Squares king_to{ no_square };
+  Squares rook_from{ no_square };
+  Squares rook_to{ no_square };
+  u64 empty{ };
+  u64 king_path{ };
+};
+
+// The castling paths of a game, fixed by the start position (the FEN's castling field),
+// and per square the rights a move from or to it removes.
+struct CastlingSetup {
+  std::array<CastlingPath, 4> paths{ };
+  std::array<int, 64> rights_kept{ };
+
+  // the orthodox paths: king e1 / e8, rooks a and h
+  [[nodiscard]] static CastlingSetup orthodox();
+  // the path of a king on `king_from` and a rook on `rook_from` (same home rank);
+  // the side of the king the rook stands on decides king- or queenside
+  [[nodiscard]] static CastlingPath path(Squares king_from, Squares rook_from);
+  void set(int right_index, const CastlingPath& path);
+};
+
 struct Board {
+  // Moves are written in Chess960 coordinates: castling as the king onto its own rook
+  // ("e1h1"). Off (the default), a castling move with the orthodox king and rook squares
+  // is written as the king's two-square move ("e1g1") as UCI expects; any other castling
+  // move is the king onto its rook either way. The UCI option UCI_Chess960 sets it.
+  inline static bool chess960_notation{ };
+
   int ply{ };
   BoardState state{ };
+  // castling paths of this game, set by parse_fen
+  CastlingSetup castling{ CastlingSetup::orthodox() };
   // states saved by make_move, restored by pop_state; history[ply - 1] is the
   // position before the last move
   std::vector<BoardState> history{ };
@@ -73,17 +110,27 @@ struct Board {
   // true when the side to move has at least one legal move
   [[nodiscard]] bool has_legal_move();
 
-  // Loads a FEN with the optional 7th (per-side variant rights: 'V' white, 'v' black,
-  // '-' none) and 8th (unmoved pawn squares, e.g. "e2d7" or '-') fields.
+  // Loads a FEN. Castling rights: K Q k q (the outermost rook on that side of the king,
+  // X-FEN) or the rook's file, A-H / a-h (Shredder-FEN), for a king anywhere on its home
+  // rank between the rook and the other side (Chess960). Pawns that may still double-step may be written D / d, and field 7 may
+  // carry the promotion list (H. G. Muller's form, "QRBNMCAqrbn"). The older form is
+  // read too: field 7 'V' / 'v' / '-' (sides playing variant rules) and field 8
+  // (unmoved pawn squares of the variant sides, e.g. "e3d6" or '-').
   // A malformed FEN leaves the board untouched; the error says what is wrong with it
   // ("invalid fen: castling rights").
   std::expected<void, std::string_view> parse_fen(std::string_view fen);
-  // Serializes the position; field 7 is always written, field 8 only when the
-  // position carries per-pawn state.
+  // Serializes the position: six fields for ordinary chess, otherwise D / d for the
+  // unmoved pawns and the promotion list of both sides in field 7. A castling right is
+  // K Q k q when king and rook stand on their orthodox squares, else the rook's file
+  // letter (Shredder-FEN, e.g. "HBhb").
   [[nodiscard]] std::string to_fen(int fullmove_number = 1) const;
   // Parses a move in coordinate notation ("e2e4", "e7e8q"); returns 0 if it matches
-  // no pseudo-legal move. Anything after the first whitespace is ignored.
+  // no pseudo-legal move. Anything after the first whitespace is ignored. Castling is the
+  // king onto its own rook ("e1h1", "b1a1"); with the orthodox king and rook squares the
+  // king's two-square move ("e1g1") is read too.
   [[nodiscard]] int parse_move(std::string_view move_string) const;
+  // Coordinate notation; castling as described at chess960_notation. A castling move is
+  // stored as the king's square and its rook's square.
   [[nodiscard]] static std::string move_to_string(int move);
 };
 

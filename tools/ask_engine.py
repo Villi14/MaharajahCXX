@@ -155,11 +155,15 @@ def side_to_move(fen):
 
 
 def rules_note(fen):
-    """Field 7 of the FEN carries per-side variant rights; see Board::parse_fen."""
+    """Field 7 of the FEN: the promotion lists, or (old form) per-side variant rights; see Board::parse_fen."""
     fields = fen.split()
     if len(fields) < 7:
         return "derived from the material on the board (no rules field in the FEN)"
     flags = fields[6]
+    if not set(flags) <= set("Vv-"):
+        white = "Q R B N M C A" if any(ch in flags for ch in "MCA") else "Q R B N"
+        black = "Q R B N M C A" if any(ch in flags for ch in "mca") else "Q R B N"
+        return f"White promotes to {white}, Black to {black}; D / d pawns may double-step"
     white = "V" in flags
     black = "v" in flags
     if white and black:

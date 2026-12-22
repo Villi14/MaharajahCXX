@@ -30,7 +30,7 @@ expect() {
 expect 'id name Maharajah .* (tool)'
 expect 'uciok'
 expect 'readyok'
-expect 'fen rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2 -'
+expect 'fen rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2'
 expect 'status ongoing'
 expect 'bestmove [a-h][1-8][a-h][1-8][qrbnacm]*'
 expect 'error position'

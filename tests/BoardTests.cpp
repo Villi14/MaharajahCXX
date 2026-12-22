@@ -156,6 +156,8 @@ TEST_F(board_test_fixture, generate_moves_test) {
   const auto set_single_piece = [&](const Colors side, const Pieces piece, const Squares square) {
     reset_board(board, side);
     board.state.bitboards[piece] = (one << square);
+    // a pawn on its home rank has not moved
+    board.state.pawn_unmoved = board.state.home_rank_pawns();
     board.update_occupancies();
     board.generate_moves(moves_list);
   };
@@ -303,7 +305,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e1g1 = Move::encode_move(Move{ e1, g1, K, no_pieces, false, false, false, true });
+  const int e1g1 = Move::encode_move(Move{ e1, h1, K, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e1g1));
 
   // Block castling by attacking g1
@@ -325,7 +327,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e1c1 = Move::encode_move(Move{ e1, c1, K, no_pieces, false, false, false, true });
+  const int e1c1 = Move::encode_move(Move{ e1, a1, K, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e1c1));
 
   // Block queenside castling by attacking c1
@@ -348,7 +350,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e8g8 = Move::encode_move(Move{ e8, g8, k, no_pieces, false, false, false, true });
+  const int e8g8 = Move::encode_move(Move{ e8, h8, k, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e8g8));
 
   // Block castling by attacking g8
@@ -370,7 +372,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e8c8 = Move::encode_move(Move{ e8, c8, k, no_pieces, false, false, false, true });
+  const int e8c8 = Move::encode_move(Move{ e8, a8, k, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e8c8));
 
   // Block queenside castling by attacking c8
@@ -602,7 +604,7 @@ TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e1g1 = Move::encode_move(Move{ e1, g1, K, no_pieces, false, false, false, true });
+  const int e1g1 = Move::encode_move(Move{ e1, h1, K, no_pieces, false, false, false, true });
   EXPECT_FALSE(has_move(moves_list, e1g1));
 
   reset_board(board, black);
@@ -613,7 +615,7 @@ TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e8g8 = Move::encode_move(Move{ e8, g8, k, no_pieces, false, false, false, true });
+  const int e8g8 = Move::encode_move(Move{ e8, h8, k, no_pieces, false, false, false, true });
   EXPECT_FALSE(has_move(moves_list, e8g8));
 }
 

@@ -32,13 +32,24 @@ bool generate_custom_position(Board& board, int side_to_move, unsigned int seed)
 //   wall:  a pawn wall (1-3 solid ranks, 8-27 pawns) with a swarm of one type behind it
 //          (knights, bishops, both, rooks or queens) against the orthodox army, another
 //          wall army or a wide / players' army, a third each.
+//   chess960: the orthodox armies on one of the 960 Chess960 home ranks, the same for both
+//          sides (bishops on both colours, the king between the rooks), castling both
+//          ways, ordinary rules. White moves first; the other starts draw the side.
+//   classic: variant against variant like any (a quarter mirror images), but neither army
+//          holds a maharajah, chancellor or archbishop, so both promote to Q, R, B, N only.
+//   classic_mixed: the orthodox army (castling allowed) against a `classic` army.
+//   variant_classic: an army with a maharajah, chancellor or archbishop against a
+//          `classic` one.
+//   chess960_mixed: the orthodox army on a Chess960 home rank (castling allowed) against an
+//          army with a maharajah, chancellor or archbishop.
+//   In these three the colours are random.
 // Variant armies are placed by the players' rule: ranks filled from the home rank out.
-// The side to move is random. Returns false if no valid position was found; on success
-// board.to_fen() is the start FEN, per-side rules and unmoved pawns included.
-enum class TrainingStart { wide, mixed, wall, any };
+// Returns false if no valid position was found; on success
+// board.to_fen() is the start FEN, promotion lists and unmoved pawns included.
+enum class TrainingStart { wide, mixed, wall, any, chess960, classic, classic_mixed, variant_classic, chess960_mixed };
 bool generate_training_position(Board& board, TrainingStart start, unsigned int seed);
 
-// FEN of a generated custom position ("... - - 0 1 Vv" and the unmoved pawns).
+// FEN of a generated custom position (D / d pawns and the promotion lists in field 7).
 [[nodiscard]] std::string custom_position_fen(const Board& board);
 
 } // namespace maharajah

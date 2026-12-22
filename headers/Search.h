@@ -177,6 +177,9 @@ class Search {
   bool score_pv_{ };
   std::array<std::array<int, Limits::max_ply + 1>, 2> killer_moves_{ };
   std::array<std::array<int, BoardGeometry::squares>, PieceCount::all> history_moves_{ };
+  // static evaluation of the node at each ply of the line, no_static_eval in check
+  static constexpr int no_static_eval{ -infinity - 1 };
+  std::array<int, Limits::max_ply + 1> static_evals_{ };
   std::array<int, Limits::max_ply + 1> pv_length_{ };
   std::array<std::array<int, Limits::max_ply + 1>, Limits::max_ply + 1> pv_table_{ };
   RootMoves root_moves_{ };

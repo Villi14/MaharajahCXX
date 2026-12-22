@@ -230,8 +230,8 @@ bool generate_side(BoardState& state, const Colors player) {
     remaining_budget -= selected.weight;
   }
 
-  // both sides play variant rules and so give up castling; an army without a compound
-  // piece would carry that handicap for nothing, so reject it and draw again
+  // a custom army gives up castling; without a compound piece it would also promote to
+  // Q, R, B, N only and carry that handicap for nothing, so reject it and draw again
   for(const int index : compound_piece_indices) {
     if(piece_counts[index] > 0)
       return true;
@@ -513,26 +513,85 @@ bool generate_variant_army(BoardState& state, const Colors player) {
   return roll < 17 ? generate_wide_side(state, player) : generate_side(state, player);
 }
 
+// A variant army of Q, R, B, N and pawns only: generate_variant_army drawn again until it
+// holds no compound piece (its players' armies always hold one, so those never come up).
+// Drawn per side, so that a mirror image is as likely as in the `any` starts.
+bool generate_classic_army(BoardState& state, const Colors player) {
+  const BoardState empty = state;
+  for(int attempt{ }; attempt < max_attempts; ++attempt) {
+    state = empty;
+    if(generate_variant_army(state, player) && !state.has_compound_pieces(player))
+      return true;
+  }
+  return false;
+}
+
+// generate_variant_army drawn again until it holds a compound piece: without one the game
+// would belong to the starts with classic armies
+bool generate_compound_army(BoardState& state, const Colors player) {
+  const BoardState empty = state;
+  for(int attempt{ }; attempt < max_attempts; ++attempt) {
+    state = empty;
+    if(generate_variant_army(state, player) && state.has_compound_pieces(player))
+      return true;
+  }
+  return false;
+}
+
+// One of the 960 Chess960 home ranks, each equally likely: a bishop on each colour, the
+// queen and the knights on any free squares, then rook, king, rook from left to right.
+std::string random_chess960_rank() {
+  std::string rank(8, ' ');
+  rank[static_cast<std::size_t>(std::rand() % 4 * 2)] = 'b';
+  rank[static_cast<std::size_t>(std::rand() % 4 * 2 + 1)] = 'b';
+  // the piece goes to the nth free square
+  const auto place = [&](const char piece, int nth) {
+    for(char& square : rank) {
+      if(square == ' ' && nth-- == 0) {
+        square = piece;
+        return;
+      }
+    }
+  };
+  place('q', std::rand() % 6);
+  place('n', std::rand() % 5);
+  place('n', std::rand() % 4);
+  for(const char piece : { 'r', 'k', 'r' })
+    place(piece, 0);
+  return rank;
+}
+
+std::string upper_case(std::string rank) {
+  for(char& piece : rank)
+    piece = static_cast<char>(piece - 'a' + 'A');
+  return rank;
+}
+
 } // namespace
 
 bool generate_training_position(Board& board, const TrainingStart start, const unsigned int seed) {
   std::srand(seed);
+
+  if(start == TrainingStart::chess960) {
+    const std::string black_rank = random_chess960_rank();
+    return board.parse_fen(black_rank + "/pppppppp/8/8/8/8/PPPPPPPP/" + upper_case(black_rank) + " w KQkq - 0 1").has_value();
+  }
 
   for(int attempt{ }; attempt < max_attempts; ++attempt) {
     (void)board.parse_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
     BoardState& state = board.state;
     state.castle = 0;
 
-    if(start == TrainingStart::any) {
+    if(start == TrainingStart::any || start == TrainingStart::classic) {
       // variant against variant: two balanced variant armies, or one and its mirror
       // image (equal armies) a quarter of the time
-      if(!generate_variant_army(state, white))
+      const auto generate_army = start == TrainingStart::any ? generate_variant_army : generate_classic_army;
+      if(!generate_army(state, white))
         continue;
       if(std::rand() % 4 == 0)
         mirror_army(state, white, black);
-      else if(!generate_variant_army(state, black))
+      else if(!generate_army(state, black))
         continue;
-      state.side_variant = { true, true };
     } else if(start == TrainingStart::wall) {
       // a wall army against the orthodox army (a third), another wall army (a third,
       // closed positions) or a variant army of any kind
@@ -544,32 +603,40 @@ bool generate_training_position(Board& board, const TrainingStart start, const u
       if(opponent == 0) {
         put_orthodox_side(state, other);
         state.castle = other == white ? (wk | wq) : (bk | bq);
-        state.side_variant = { wall_side == white, wall_side == black };
-      } else {
-        if(!(opponent == 1 ? generate_wall_side(state, other) : generate_training_army(state, other)))
-          continue;
-        state.side_variant = { true, true };
+      } else if(!(opponent == 1 ? generate_wall_side(state, other) : generate_training_army(state, other))) {
+        continue;
       }
-    } else if(start == TrainingStart::mixed) {
+    } else if(start == TrainingStart::chess960_mixed) {
+      // parse_fen also sets the castling squares of this home rank
+      const bool white_orthodox = std::rand() % 2 == 0;
+      const std::string rank = random_chess960_rank();
+      if(!board.parse_fen(white_orthodox ? "4k3/8/8/8/8/8/PPPPPPPP/" + upper_case(rank) + " w KQ - 0 1" : rank + "/pppppppp/8/8/8/8/8/4K3 w kq - 0 1"))
+        return false;
+      if(!generate_compound_army(state, white_orthodox ? black : white))
+        continue;
+    } else if(start == TrainingStart::variant_classic) {
+      const Colors variant = std::rand() % 2 == 0 ? white : black;
+      if(!generate_compound_army(state, variant) || !generate_classic_army(state, variant == white ? black : white))
+        continue;
+    } else if(start == TrainingStart::mixed || start == TrainingStart::classic_mixed) {
       const Colors orthodox = std::rand() % 2 == 0 ? white : black;
       const Colors variant = orthodox == white ? black : white;
       put_orthodox_side(state, orthodox);
-      if(!generate_variant_army(state, variant))
+      if(!(start == TrainingStart::mixed ? generate_variant_army(state, variant) : generate_classic_army(state, variant)))
         continue;
       state.castle = orthodox == white ? (wk | wq) : (bk | bq);
-      state.side_variant = { variant == white, variant == black };
-    } else {
-      if(!generate_training_army(state, white) || !generate_training_army(state, black))
-        continue;
-      state.side_variant = { true, true };
+    } else if(!generate_training_army(state, white) || !generate_training_army(state, black)) {
+      continue;
     }
 
     state.side = static_cast<Colors>(std::rand() % 2);
     state.en_passant = no_square;
     state.halfmove = 0;
     state.standard_rules = !state.has_compound_pieces();
-    // every pawn of a fresh variant army is unmoved
-    state.pawn_unmoved = state.variant_pawns();
+    // an army promotes to the compound pieces only if it starts with one; every pawn of a
+    // fresh army is unmoved (the orthodox army's stand on the home rank)
+    state.compound_promotion = { state.has_compound_pieces(white), state.has_compound_pieces(black) };
+    state.pawn_unmoved = state.bitboards[P] | state.bitboards[p];
     board.update_occupancies();
     state.hash_key = generate_hash_key(state);
 
@@ -598,9 +665,9 @@ bool generate_custom_position(Board& board, int side_to_move, const unsigned int
     state.en_passant = no_square;
     state.halfmove = 0;
     state.standard_rules = false;
-    state.side_variant = { true, true };
+    state.compound_promotion = { state.has_compound_pieces(white), state.has_compound_pieces(black) };
     // every pawn of a fresh army is unmoved
-    state.pawn_unmoved = state.variant_pawns();
+    state.pawn_unmoved = state.bitboards[P] | state.bitboards[p];
     board.update_occupancies();
     state.hash_key = generate_hash_key(state);
 
@@ -613,10 +680,7 @@ bool generate_custom_position(Board& board, int side_to_move, const unsigned int
 }
 
 std::string custom_position_fen(const Board& board) {
-  const std::string fen = board.to_fen();
-  // placement and side to move, the fixed fields of a fresh variant game, then the
-  // unmoved pawns (field 8)
-  return fen.substr(0, fen.find(' ') + 2) + " - - 0 1 Vv" + fen.substr(fen.rfind(' '));
+  return board.to_fen();
 }
 
 } // namespace maharajah

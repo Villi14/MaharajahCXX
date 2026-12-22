@@ -21,7 +21,7 @@ systemctl is-active nnue-gen 2>/dev/null
 systemctl cat nnue-gen 2>/dev/null | grep -E 'ExecStart|WorkingDirectory'
 
 echo; echo "== data (lines = positions)"
-for dir in "$NNUE_DATA" "$NNUE_DATA/r4" "$NNUE_DATA/r5"; do
+for dir in "$NNUE_DATA" "$NNUE_DATA/r4o" "$NNUE_DATA/r5" "$NNUE_DATA/r6" "$NNUE_DATA/r7p" "$NNUE_DATA/r7" "$NNUE_DATA/r7c"; do
   [[ -d "$dir" ]] || continue
   files=("$dir"/*.txt)
   [[ -e "${files[0]}" ]] || continue

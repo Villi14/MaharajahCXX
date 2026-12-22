@@ -11,6 +11,10 @@ find_package(Torch QUIET)
 if(Torch_FOUND)
   add_executable(maharajah_nnue_train nnue_train.cpp)
   target_link_libraries(maharajah_nnue_train PRIVATE ${PROJECT_NAME}STATIC ${TORCH_LIBRARIES})
+  # lets the loops of FastStep vectorize; results stay IEEE apart from FMA rounding
+  if(NOT MSVC)
+    target_compile_options(maharajah_nnue_train PRIVATE -O3 -fno-math-errno -fno-trapping-math -ffp-contract=fast)
+  endif()
 endif()
 
 add_test(NAME maharajah_tool_generate COMMAND maharajah_tool generate 1 7)

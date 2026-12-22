@@ -33,20 +33,26 @@ constexpr auto mvv_lva = [] {
   return table;
 }();
 
+// a move searched later than this is reduced like this one
+constexpr int max_reduction_moves{ 0x100 };
+
+// quiet moves remembered per node for the history malus; the ones after them go without
+constexpr int max_failed_quiets{ 0x100 };
+
 // late-move reductions in plies, indexed [depth][moves searched]
 const auto late_move_reductions = [] {
-  std::array<std::array<int, Limits::max_moves>, Limits::max_ply + 1> table{ };
+  std::array<std::array<int, max_reduction_moves>, Limits::max_ply + 1> table{ };
   for(int depth{ 1 }; depth <= Limits::max_ply; ++depth) {
-    for(int moves{ 1 }; moves < Limits::max_moves; ++moves)
+    for(int moves{ 1 }; moves < max_reduction_moves; ++moves)
       table[depth][moves] = static_cast<int>(0.75 + std::log(depth) * std::log(moves) / 2.25);
   }
   return table;
 }();
 
-// Plies a late quiet move is reduced by: from the table, one less in PV nodes, at
-// least one and never into quiescence (depth is at least reduction_limit).
-int late_move_reduction(const int depth, const int moves_searched, const bool pv_node) {
-  const int reduction = late_move_reductions[std::min(depth, Limits::max_ply)][std::min(moves_searched, Limits::max_moves - 1)] - (pv_node ? 1 : 0);
+// Plies a late quiet move is reduced by: from the table plus `adjustment`, one less in
+// PV nodes, at least one and never into quiescence (depth is at least reduction_limit).
+int late_move_reduction(const int depth, const int moves_searched, const bool pv_node, const int adjustment) {
+  const int reduction = late_move_reductions[std::min(depth, Limits::max_ply)][std::min(moves_searched, max_reduction_moves - 1)] - (pv_node ? 1 : 0) + adjustment;
   return std::clamp(reduction, 1, depth - 2);
 }
 
@@ -80,6 +86,7 @@ void Search::reset() {
 
   killer_moves_ = { };
   history_moves_ = { };
+  static_evals_.fill(no_static_eval);
   pv_table_ = { };
   pv_length_ = { };
   root_moves_ = { };
@@ -436,11 +443,17 @@ int Search::negamax(int alpha, int beta, int depth) {
   // not evaluated in check: nothing below that uses it applies there
   const int static_eval = in_check ? 0 : evaluate();
 
+  static_evals_[ply_] = in_check ? no_static_eval : static_eval;
+
   // check extension
   if(in_check)
     ++depth;
 
   const SearchConfig& config = engine_.search_config;
+  // the weaker levels keep the search their strength was measured with
+  const bool full_strength = config.pruning_depth > shallow_pruning_depth;
+  // the side to move stands better than two plies ago: prune and reduce less
+  const bool improving = !in_check && ply_ >= 2 && static_evals_[ply_ - 2] != no_static_eval && static_eval > static_evals_[ply_ - 2];
   // the pruning below never applies at the root, in PV nodes or in check
   const bool can_prune = ply_ && !pv_node && !in_check;
 
@@ -452,7 +465,7 @@ int Search::negamax(int alpha, int beta, int depth) {
   // Reverse futility pruning: so far above beta that a shallow search would fail high
   // too. Like the null move it assumes that some move keeps the evaluation, so beyond
   // the last two plies it is skipped where zugzwang is likely (Morphy's mate below).
-  if(depth <= config.pruning_depth && can_prune && static_eval - config.reverse_futility_margin_per_depth * depth >= beta &&
+  if(depth <= config.pruning_depth && can_prune && static_eval - config.reverse_futility_margin_per_depth * (depth - (full_strength && improving ? 1 : 0)) >= beta &&
      (depth <= shallow_pruning_depth || !zugzwang_prone()))
     return static_eval;
 
@@ -466,6 +479,10 @@ int Search::negamax(int alpha, int beta, int depth) {
     if(score >= beta)
       return score >= mate_score ? beta : score;
   }
+
+  // a third fewer quiet moves when the position is not improving
+  const int late_move_count = config.late_move_pruning_base + config.late_move_pruning_scale * depth;
+  const int late_move_limit = full_strength && !improving ? late_move_count - late_move_count / 3 : late_move_count;
 
   MoveList moves_list;
   board_.generate_moves(moves_list);
@@ -481,7 +498,7 @@ int Search::negamax(int alpha, int beta, int depth) {
   int legal_moves{ };
   int moves_searched{ };
   // non-captures searched without a cutoff, for the history malus
-  std::array<int, Limits::max_moves> quiet_moves;
+  std::array<int, max_failed_quiets> quiet_moves;
   int quiet_count{ };
 
   for(const int move : moves_list) {
@@ -493,7 +510,7 @@ int Search::negamax(int alpha, int beta, int depth) {
     // Futility pruning: a quiet move cannot lift a static evaluation this far below
     // alpha. Late move pruning: past this many moves, quiet ones are not searched at all.
     const bool futile = prunable && static_eval + config.futility_margin_per_depth * depth <= alpha;
-    const bool late = prunable && moves_searched >= config.late_move_pruning_base + config.late_move_pruning_scale * depth;
+    const bool late = prunable && moves_searched >= late_move_limit;
     const bool shallow = depth <= shallow_pruning_depth;
 
     // Futility only after a move has been searched: pruning every move would leave the
@@ -524,8 +541,10 @@ int Search::negamax(int alpha, int beta, int depth) {
     } else {
       // late move reduction: a late quiet move is first searched shallower; one that
       // is not reduced goes straight to the full-depth search below
+      // one ply more when the position is not improving
+      const int reduction_adjustment = full_strength && !improving ? 1 : 0;
       if(moves_searched >= full_depth_moves && depth >= reduction_limit && !in_check && is_quiet_move)
-        score = -negamax(-alpha - 1, -alpha, depth - 1 - late_move_reduction(depth, moves_searched, pv_node));
+        score = -negamax(-alpha - 1, -alpha, depth - 1 - late_move_reduction(depth, moves_searched, pv_node, reduction_adjustment));
       else
         score = alpha + 1;
 
@@ -570,7 +589,7 @@ int Search::negamax(int alpha, int beta, int depth) {
       }
     }
 
-    if(!capture)
+    if(!capture && quiet_count < max_failed_quiets)
       quiet_moves[quiet_count++] = move;
   }
 

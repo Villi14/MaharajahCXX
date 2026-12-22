@@ -204,8 +204,14 @@ TEST_F(rules_test_fixture, en_passant_next_to_a_compound_piece) {
   EXPECT_FALSE(get_bit(board.state.bitboards[p], d5));
 }
 
-TEST_F(rules_test_fixture, no_castling_with_an_amazon_on_the_board) {
-  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/8/3M4/R3K2R w KQ - 0 1 "));
+// a side playing the old variant rules (first form, 'V') never castles; otherwise the
+// castling field alone decides, compound pieces or not
+TEST_F(rules_test_fixture, castling_follows_the_castling_field) {
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/8/3M4/R3K2R w KQ - 0 1 V"));
+  EXPECT_EQ(parse("e1g1"), 0);
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/8/3M4/R3K2R w KQ - 0 1 QRBNMCAqrbn"));
+  EXPECT_NE(parse("e1g1"), 0);
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/8/3M4/R3K2R w - - 0 1 QRBNMCAqrbn"));
   EXPECT_EQ(parse("e1g1"), 0);
 }
 
@@ -278,7 +284,7 @@ TEST_F(rules_test_fixture, without_field_eight_no_variant_pawn_double_steps) {
   ASSERT_TRUE(board.parse_fen("4k3/8/8/8/8/2P5/1P6/4K3 w - - 0 1 v c3"));
   EXPECT_NE(parse("b2b4"), 0);
   EXPECT_EQ(parse("c3c5"), 0);
-  EXPECT_EQ(board.state.pawn_unmoved, zero);
+  EXPECT_EQ(board.state.pawn_unmoved, one << b2);
 }
 
 // A variant pawn captured before its first move leaves field 8, and the pawn that
@@ -289,13 +295,13 @@ TEST_F(rules_test_fixture, a_captured_unmoved_pawn_leaves_field_eight) {
   ASSERT_TRUE(play("d2c4"));
   EXPECT_FALSE(get_bit(board.state.pawn_unmoved, c4));
   EXPECT_TRUE(get_bit(board.state.pawn_unmoved, e4));
-  EXPECT_TRUE(board.to_fen().ends_with(" Vv e4"));
+  EXPECT_EQ(board.to_fen(), "4k3/8/8/8/2N1d3/8/8/4K3 b - - 0 1 QRBNMCAqrbnmca");
 
   // a pawn takes it: both leave the list, and the capturer on c4 has no double step
   ASSERT_TRUE(board.parse_fen("4k3/8/8/8/2p5/1P6/8/4K3 w - - 0 1 Vv b3c4"));
   ASSERT_TRUE(play("b3c4"));
   EXPECT_EQ(board.state.pawn_unmoved, zero);
-  EXPECT_TRUE(board.to_fen().ends_with(" Vv -"));
+  EXPECT_EQ(board.to_fen(), "4k3/8/8/8/2P5/8/8/4K3 b - - 0 1 QRBNMCAqrbnmca");
   ASSERT_TRUE(play("e8d8"));
   EXPECT_EQ(parse("c4c6"), 0);
   EXPECT_NE(parse("c4c5"), 0);
