@@ -1,5 +1,5 @@
 #include "../headers/Bitboard.h"
-#include "../headers/tables/AtacksTable.h"
+#include "../headers/tables/AttacksTable.h"
 #include "../headers/tables/BishopFlyAttacksTable.h"
 #include "../headers/tables/OccupancyBishopTable.h"
 #include "../headers/tables/OccupancyRookTable.h"

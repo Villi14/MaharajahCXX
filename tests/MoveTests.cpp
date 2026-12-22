@@ -44,31 +44,31 @@ class move_test_fixture : public testing::Test {
 
 TEST_F(move_test_fixture, encode_move_test) {
   for(const auto& move : moves_list) {
-    const int encoded_move = Move::encode_move(move);
+    const int encoded_move = Move::encode(move);
 
-    EXPECT_EQ(Move::get_move_source(encoded_move), move.source);
-    EXPECT_EQ(Move::get_move_target(encoded_move), move.target);
-    EXPECT_EQ(Move::get_move_piece(encoded_move), move.piece);
-    EXPECT_EQ(Move::get_move_promoted(encoded_move), move.promoted);
-    EXPECT_EQ(Move::get_move_capture(encoded_move), move.capture);
-    EXPECT_EQ(Move::get_move_double(encoded_move), move.move_double);
-    EXPECT_EQ(Move::get_move_enpassant(encoded_move), move.enpassant);
-    EXPECT_EQ(Move::get_move_castling(encoded_move), move.castling);
+    EXPECT_EQ(Move::source_of(encoded_move), move.source);
+    EXPECT_EQ(Move::target_of(encoded_move), move.target);
+    EXPECT_EQ(Move::piece_of(encoded_move), move.piece);
+    EXPECT_EQ(Move::promoted_of(encoded_move), move.promoted);
+    EXPECT_EQ(Move::is_capture(encoded_move), move.capture);
+    EXPECT_EQ(Move::is_double_push(encoded_move), move.double_push);
+    EXPECT_EQ(Move::is_en_passant(encoded_move), move.en_passant);
+    EXPECT_EQ(Move::is_castling(encoded_move), move.castling);
   }
 }
 
 TEST_F(move_test_fixture, decode_move_test) {
   for(const auto& move : moves_list) {
-    const int encoded_move = Move::encode_move(move);
-    const Move decoded_move = Move::decode_move(encoded_move);
+    const int encoded_move = Move::encode(move);
+    const Move decoded_move = Move::decode(encoded_move);
 
     EXPECT_EQ(decoded_move.source, move.source);
     EXPECT_EQ(decoded_move.target, move.target);
     EXPECT_EQ(decoded_move.piece, move.piece);
     EXPECT_EQ(decoded_move.promoted, move.promoted);
     EXPECT_EQ(decoded_move.capture, move.capture);
-    EXPECT_EQ(decoded_move.move_double, move.move_double);
-    EXPECT_EQ(decoded_move.enpassant, move.enpassant);
+    EXPECT_EQ(decoded_move.double_push, move.double_push);
+    EXPECT_EQ(decoded_move.en_passant, move.en_passant);
     EXPECT_EQ(decoded_move.castling, move.castling);
   }
 }
@@ -76,32 +76,32 @@ TEST_F(move_test_fixture, decode_move_test) {
 TEST_F(move_test_fixture, encode_bit_layout_test) {
   // Use zeros for all fields to establish a clean baseline.
   constexpr Move base{ a8, a8, P, P, false, false, false, false };
-  EXPECT_EQ(Move::encode_move(base), 0);
+  EXPECT_EQ(Move::encode(base), 0);
 
   constexpr Move source_max{ h1, a8, P, P, false, false, false, false };
-  EXPECT_EQ(Move::encode_move(source_max), 0x3f);
+  EXPECT_EQ(Move::encode(source_max), 0x3f);
 
   constexpr Move target_max{ a8, h1, P, P, false, false, false, false };
-  EXPECT_EQ(Move::encode_move(target_max), 0xfc0);
+  EXPECT_EQ(Move::encode(target_max), 0xfc0);
 
   // k is the last piece
   constexpr Move piece_max{ a8, a8, k, P, false, false, false, false };
-  EXPECT_EQ(Move::encode_move(piece_max), 0x11000);
+  EXPECT_EQ(Move::encode(piece_max), 0x11000);
 
   constexpr Move promoted_sample{ a8, a8, P, q, false, false, false, false };
-  EXPECT_EQ(Move::encode_move(promoted_sample), 0x1a0000);
+  EXPECT_EQ(Move::encode(promoted_sample), 0x1a0000);
 
   constexpr Move capture_flag{ a8, a8, P, P, true, false, false, false };
-  EXPECT_EQ(Move::encode_move(capture_flag), 0x400000);
+  EXPECT_EQ(Move::encode(capture_flag), 0x400000);
 
   constexpr Move double_flag{ a8, a8, P, P, false, true, false, false };
-  EXPECT_EQ(Move::encode_move(double_flag), 0x800000);
+  EXPECT_EQ(Move::encode(double_flag), 0x800000);
 
-  constexpr Move enpassant_flag{ a8, a8, P, P, false, false, true, false };
-  EXPECT_EQ(Move::encode_move(enpassant_flag), 0x1000000);
+  constexpr Move en_passant_flag{ a8, a8, P, P, false, false, true, false };
+  EXPECT_EQ(Move::encode(en_passant_flag), 0x1000000);
 
   constexpr Move castling_flag{ a8, a8, P, P, false, false, false, true };
-  EXPECT_EQ(Move::encode_move(castling_flag), 0x2000000);
+  EXPECT_EQ(Move::encode(castling_flag), 0x2000000);
 }
 
 TEST_F(move_test_fixture, encode_decode_roundtrip_edges) {
@@ -113,9 +113,9 @@ TEST_F(move_test_fixture, encode_decode_roundtrip_edges) {
   };
 
   for(const auto& move : edge_moves) {
-    const int encoded = Move::encode_move(move);
-    const Move decoded = Move::decode_move(encoded);
-    const int reencoded = Move::encode_move(decoded);
+    const int encoded = Move::encode(move);
+    const Move decoded = Move::decode(encoded);
+    const int reencoded = Move::encode(decoded);
     EXPECT_EQ(reencoded, encoded);
   }
 }

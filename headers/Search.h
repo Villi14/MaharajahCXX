@@ -47,6 +47,7 @@ class Search {
   // Searches to `depth` plies (or until stopped). Writes UCI "info" lines to `info` if given.
   SearchResult run(int depth, std::ostream* info = nullptr);
 
+  // Score of the current position, searched `depth` plies deep, for the side to move.
   int negamax(int alpha, int beta, int depth);
   int quiescence(int alpha, int beta);
 
@@ -114,6 +115,37 @@ class Search {
     void sort();
   };
 
+  // The bounds the next iteration is searched with, close around the last score.
+  struct AspirationWindow {
+    int alpha{ -infinity };
+    int beta{ infinity };
+    int step{ aspiration_window };
+
+    // Moves the bound that `score` failed at past it (the score is fail-soft), by a step
+    // that doubles on every retry; false if the score lies inside the window.
+    bool widen(int score);
+    void center_on(int score);
+  };
+
+  // What negamax knows about its node before it looks at the moves.
+  struct Node {
+    // after the check extension and the internal iterative reduction
+    int depth{ };
+    bool pv{ };
+    bool in_check{ };
+    // 0 in check
+    int static_eval{ };
+    // the side to move stands better than two plies ago: prune and reduce less
+    bool improving{ };
+    // never at the root, in PV nodes or in check
+    bool can_prune{ };
+  };
+
+  // What to do with a move that looks not worth searching. A pruned mate would stay hidden
+  // for several iterations, so all but the most shallow pruning spares moves giving check,
+  // which are known only once made.
+  enum class Pruning { none, always, unless_check };
+
   void reset();
   void communicate();
   // "go nodes": the main thread checks it at every node, so the limit is kept closely
@@ -130,6 +162,20 @@ class Search {
   [[nodiscard]] bool should_return_draw_score() const;
   [[nodiscard]] int effective_depth(int depth) const;
 
+  // the score of being mated at this ply
+  [[nodiscard]] int mated_score() const {
+    return -mate_value + ply_;
+  }
+
+  // one iteration of run: searches `depth` until the score lies inside the window
+  int search_iteration(AspirationWindow& window, int depth);
+  // For a search stopped before its first iteration finished ("stop" right after "go", a
+  // time limit already in the past): a one-ply search still gives a move. It has a limit of
+  // its own, not none: with dozens of men in reach of each other (pawn walls with swarms
+  // behind them) the quiescence search of that one ply ran for hours. Stopped again, it
+  // plays the best of the root moves it finished, or the first legal move; depth stays 0.
+  void search_one_ply(SearchResult& result);
+
   // Plays `move` one ply deeper, remembering the position for repetition detection;
   // false (and nothing changed) if the move is illegal.
   bool make_move(int move, TypeMove type_move = TypeMove::all_moves);
@@ -137,6 +183,24 @@ class Search {
   void make_null_move();
   // Takes back the last make_move or make_null_move.
   void unmake_move();
+
+  // the weaker levels keep the search their strength was measured with: it ignores
+  // Node::improving
+  [[nodiscard]] bool uses_improving() const {
+    return engine_.search_config.pruning_depth > shallow_pruning_depth;
+  }
+  // `static_eval` of this node is better than the one two plies ago
+  [[nodiscard]] bool is_improving(int static_eval) const;
+  // reverse futility pruning: true when the static evaluation is so far above beta that the
+  // node can return it
+  [[nodiscard]] bool reverse_futility_cutoff(const Node& node, int beta) const;
+  // late move pruning: past this many moves, quiet ones are not searched
+  [[nodiscard]] int late_move_limit(const Node& node) const;
+  // futility, late-move and losing-capture pruning of one move, before it is made
+  [[nodiscard]] Pruning move_pruning(const Node& node, int move, int moves_searched, int late_limit, int alpha);
+  // Score of the move just made: reduced if late and quiet, then in a null window, then in
+  // the full window, each only if the one before did not settle it.
+  int search_move(const Node& node, int alpha, int beta, int moves_searched, bool quiet);
 
   // true when the side to move may be in zugzwang, where null-move pruning is unsound
   [[nodiscard]] bool zugzwang_prone() const;
@@ -151,6 +215,7 @@ class Search {
   void update_history(int move, int bonus);
   // `hash_move` (from the hash table, 0 if none) is searched first
   [[nodiscard]] int score_move(int move, int hash_move, bool see_order);
+  [[nodiscard]] int score_capture(int move, int promotion_bonus, bool see_order);
   // with `see_order`, captures that lose material by SEE go after the quiet moves
   void sort_moves(MoveList& moves_list, int hash_move = 0, bool see_order = false);
   void enable_pv_scoring(const MoveList& moves_list);
@@ -158,11 +223,17 @@ class Search {
   int verify_root_candidate_score(int move);
   bool root_move_repeats_position(int move);
   int select_non_repeating_root_move(int best_move);
-  int select_skill_move();
+  // Picks the root move to play: the best one at full strength. Weaker skill levels avoid
+  // repeating a position and vary their play early in the game.
+  int select_root_move();
+  // a random near-best root move that survives a tactical check, most often `best_move`
+  int select_varied_root_move(int best_move);
   // the first legal move in move order, 0 without one
   int first_legal_move();
 
   void print_info(std::ostream& out, int score, int depth, int elapsed) const;
+  void print_uci_info(std::ostream& out, int score, int depth, int elapsed, u64 nodes) const;
+  void print_xboard_info(std::ostream& out, int score, int depth, int elapsed, u64 nodes) const;
 
   Engine& engine_;
   Board& board_;

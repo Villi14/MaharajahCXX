@@ -99,7 +99,7 @@ TEST_F(variant_test_fixture, chess960_castling_moves_and_notation) {
   ASSERT_TRUE(board.parse_fen("1r2k3/8/8/8/8/8/8/1RK3R1 w GBb - 0 1"));
   int move = board.parse_move("c1g1");
   ASSERT_NE(move, 0);
-  EXPECT_TRUE(Move::get_move_castling(move));
+  EXPECT_TRUE(Move::is_castling(move));
   EXPECT_EQ(Board::move_to_string(move), "c1g1");
   ASSERT_TRUE(board.make_move(move, TypeMove::all_moves));
   EXPECT_EQ(board.to_fen(1), "1r2k3/8/8/8/8/8/8/1R3RK1 b b - 1 1");

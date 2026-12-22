@@ -335,6 +335,14 @@ void CastlingSetup::set(const int right_index, const CastlingPath& castling_path
   }
 }
 
+const CastlingPath* CastlingSetup::find(const Squares king_from, const Squares rook_from) const {
+  for(const CastlingPath& path : paths) {
+    if(path.king_from == king_from && path.rook_from == rook_from)
+      return &path;
+  }
+  return nullptr;
+}
+
 CastlingSetup CastlingSetup::orthodox() {
   CastlingSetup setup{ };
   setup.set(0, path(e1, h1));
@@ -437,125 +445,113 @@ void Board::update_occupancies() {
   state.occupancies[both] = state.occupancies[white] | state.occupancies[black];
 }
 
+namespace {
+
+// The changes make_move puts together. Each keeps the bitboards, the side's occupancy and
+// the hash key in step; occupancies[both] is left to make_move, once per move.
+
+void put_piece(BoardState& state, const Pieces piece, const Squares square) {
+  set_bit(state.bitboards[piece], square);
+  set_bit(state.occupancies[piece_color(piece)], square);
+  state.hash_key ^= ZobristKeys::get().piece[piece][square];
+}
+
+void remove_piece(BoardState& state, const Pieces piece, const Squares square) {
+  pop_bit(state.bitboards[piece], square);
+  pop_bit(state.occupancies[piece_color(piece)], square);
+  state.hash_key ^= ZobristKeys::get().piece[piece][square];
+}
+
+// The king and its rook both leave before they land: in Chess960 one's castled square may
+// be the other's start square.
+void castle(BoardState& state, const CastlingPath& path) {
+  const Pieces king = colored(K, state.side);
+  const Pieces rook = colored(R, state.side);
+  remove_piece(state, king, path.king_from);
+  remove_piece(state, rook, path.rook_from);
+  put_piece(state, king, path.king_to);
+  put_piece(state, rook, path.rook_to);
+}
+
+// Pawns on `squares` lose their double step: they have moved or been captured.
+void clear_unmoved_pawns(BoardState& state, const u64 squares) {
+  u64 cleared = state.pawn_unmoved & squares;
+  state.pawn_unmoved ^= cleared;
+  while(cleared)
+    state.hash_key ^= ZobristKeys::get().pawn_unmoved[pop_ls1b(cleared)];
+}
+
+void keep_castling_rights(BoardState& state, const int rights) {
+  const ZobristKeys& keys = ZobristKeys::get();
+  state.hash_key ^= keys.castle[state.castle];
+  state.castle &= rights;
+  state.hash_key ^= keys.castle[state.castle];
+}
+
+// Call it before any piece moves: the square's key depends on the pawns that attack it.
+void clear_en_passant(BoardState& state) {
+  state.hash_key ^= en_passant_key(state);
+  state.en_passant = no_square;
+}
+
+// Gives the turn to the other side, which may capture en passant on `en_passant` (or
+// no_square). Call it once the pieces stand as they will.
+void pass_turn(BoardState& state, const Squares en_passant) {
+  state.side = opponent(state.side);
+  state.hash_key ^= ZobristKeys::get().side;
+  state.en_passant = en_passant;
+  state.hash_key ^= en_passant_key(state);
+}
+
+} // namespace
+
 bool Board::make_move(const int move, const TypeMove type_move) {
-  if(type_move == TypeMove::only_captures && !Move::get_move_capture(move))
+  const bool capture = Move::is_capture(move);
+  if(type_move == TypeMove::only_captures && !capture)
     return false;
 
-  push_state();
-
-  const ZobristKeys& keys = ZobristKeys::get();
-  const Squares source_square = Move::get_move_source(move);
-  const Squares target_square = Move::get_move_target(move);
-  const Pieces piece = Move::get_move_piece(move);
-  const Pieces promoted = Move::get_move_promoted(move);
-  const bool capture = Move::get_move_capture(move);
-  const bool double_push = Move::get_move_double(move);
-  const bool en_passant = Move::get_move_enpassant(move);
-  const bool is_castling = Move::get_move_castling(move);
+  const Squares source = Move::source_of(move);
+  const Squares target = Move::target_of(move);
+  const Pieces piece = Move::piece_of(move);
+  const Pieces promoted = Move::promoted_of(move);
   const Colors side = state.side;
   const Colors enemy = opponent(side);
 
-  // the old en passant square leaves the key while the pawns still stand as they did
-  state.hash_key ^= en_passant_key(state);
-  state.en_passant = no_square;
-  const u64 unmoved_before = state.pawn_unmoved;
+  // en passant takes a pawn that is not on the target square
+  const Squares captured_square = Move::is_en_passant(move) ? square_behind(target, side) : target;
+  const Pieces victim = capture ? state.piece_on(captured_square, enemy) : no_pieces;
 
-  // halfmove clock: reset on pawn move or capture
-  if(piece == P || piece == p || capture || en_passant)
-    state.halfmove = 0;
-  else
-    ++state.halfmove;
+  // capturing a king is never legal
+  if(victim == colored(K, enemy))
+    return false;
 
-  // castling: the king and its rook (on the target square) both leave, then land on
-  // their castled squares, which may be each other's start squares (Chess960)
-  if(is_castling) {
-    const Pieces rook = colored(R, side);
-    for(const CastlingPath& path : castling.paths) {
-      if(path.king_from != source_square || path.rook_from != target_square)
-        continue;
+  push_state();
+  clear_en_passant(state);
 
-      pop_bit(state.bitboards[piece], source_square);
-      pop_bit(state.bitboards[rook], target_square);
-      pop_bit(state.occupancies[side], source_square);
-      pop_bit(state.occupancies[side], target_square);
-      set_bit(state.bitboards[piece], path.king_to);
-      set_bit(state.bitboards[rook], path.rook_to);
-      set_bit(state.occupancies[side], path.king_to);
-      set_bit(state.occupancies[side], path.rook_to);
-      state.hash_key ^= keys.piece[piece][source_square] ^ keys.piece[piece][path.king_to];
-      state.hash_key ^= keys.piece[rook][target_square] ^ keys.piece[rook][path.rook_to];
-      break;
-    }
+  // the halfmove clock counts the moves since the last capture or pawn move
+  const bool pawn_move = piece == colored(P, side);
+  state.halfmove = capture || pawn_move ? 0 : state.halfmove + 1;
+
+  if(victim != no_pieces)
+    remove_piece(state, victim, captured_square);
+
+  if(Move::is_castling(move)) {
+    // a castling move is the king's square and its rook's square
+    if(const CastlingPath* path = castling.find(source, target))
+      castle(state, *path);
   } else {
-    pop_bit(state.bitboards[piece], source_square);
-    set_bit(state.bitboards[piece], target_square);
-    pop_bit(state.occupancies[side], source_square);
-    set_bit(state.occupancies[side], target_square);
-    state.hash_key ^= keys.piece[piece][source_square];
-    state.hash_key ^= keys.piece[piece][target_square];
+    remove_piece(state, piece, source);
+    put_piece(state, promoted == no_pieces ? piece : promoted, target);
   }
-
-  // the mover leaves its square, and an unmoved pawn on the target square is captured
-  pop_bit(state.pawn_unmoved, source_square);
-  pop_bit(state.pawn_unmoved, target_square);
-
-  // handle capture (en passant takes a pawn off another square, below); capturing a
-  // king is never legal
-  if(capture) {
-    const Pieces victim = state.piece_on(target_square, enemy);
-    if(victim == colored(K, enemy)) {
-      pop_state();
-      return false;
-    }
-
-    if(victim != no_pieces) {
-      pop_bit(state.bitboards[victim], target_square);
-      pop_bit(state.occupancies[enemy], target_square);
-      state.hash_key ^= keys.piece[victim][target_square];
-    }
-  }
-
-  // handle promotion
-  if(promoted != no_pieces) {
-    const Pieces pawn = colored(P, side);
-    pop_bit(state.bitboards[pawn], target_square);
-    state.hash_key ^= keys.piece[pawn][target_square];
-    set_bit(state.bitboards[promoted], target_square);
-    state.hash_key ^= keys.piece[promoted][target_square];
-  }
-
-  // handle en passant
-  if(en_passant) {
-    const Squares captured_square = square_behind(target_square, side);
-    const Pieces captured_pawn = colored(P, enemy);
-    pop_bit(state.bitboards[captured_pawn], captured_square);
-    pop_bit(state.occupancies[enemy], captured_square);
-    pop_bit(state.pawn_unmoved, captured_square);
-    state.hash_key ^= keys.piece[captured_pawn][captured_square];
-  }
-
-  for(u64 changed = unmoved_before ^ state.pawn_unmoved; changed;)
-    state.hash_key ^= keys.pawn_unmoved[pop_ls1b(changed)];
-
-  // handle double pawn push
-  if(double_push)
-    state.en_passant = square_behind(target_square, side);
-
-  // update castling rights
-  state.hash_key ^= keys.castle[state.castle];
-  state.castle &= castling.rights_kept[source_square];
-  state.castle &= castling.rights_kept[target_square];
-  state.hash_key ^= keys.castle[state.castle];
 
   state.occupancies[both] = state.occupancies[white] | state.occupancies[black];
 
-  // change side
-  state.side = enemy;
-  state.hash_key ^= keys.side;
-  state.hash_key ^= en_passant_key(state);
+  clear_unmoved_pawns(state, (one << source) | (one << captured_square));
+  keep_castling_rights(state, castling.rights_kept[source] & castling.rights_kept[target]);
+  pass_turn(state, Move::is_double_push(move) ? square_behind(target, side) : no_square);
 
-  // make sure that the mover's king has not been exposed into a check
-  // (a position without that king cannot be in check)
+  // the move may not leave the mover's own king in check (a position without that king
+  // cannot be in check)
   const u64 mover_king = state.bitboards[colored(K, side)];
   if(mover_king && is_square_attacked(get_ls1b_index(mover_king), enemy)) {
     pop_state();
@@ -581,108 +577,120 @@ bool Board::has_legal_move() {
 
 void Board::make_null_move() {
   push_state();
-
-  const ZobristKeys& keys = ZobristKeys::get();
-  state.hash_key ^= en_passant_key(state);
-  state.en_passant = no_square;
-  state.side = opponent(state.side);
-  state.hash_key ^= keys.side;
+  clear_en_passant(state);
+  pass_turn(state, no_square);
 }
 
-void Board::generate_moves(MoveList& out_moves, const TypeMove type_move) const {
-  out_moves.clear();
+namespace {
 
-  const bool captures_only = type_move == TypeMove::only_captures;
-  const Colors side = state.side;
-  const bool is_white = side == white;
+// White pawns move towards row 0 (the 8th rank), black pawns towards row 7.
+constexpr int pawn_step(const Colors side) {
+  return side == white ? -BoardGeometry::files : BoardGeometry::files;
+}
+
+// true for a pawn whose next step promotes: on row 1 (white) or 6 (black)
+constexpr bool is_about_to_promote(const Squares square, const Colors side) {
+  return square / BoardGeometry::files == (side == white ? 1 : 6);
+}
+
+// One step forward, or two for a pawn that has never moved: an army may start on any rank
+// of its half; a classic army's unmoved pawns are its home-rank pawns.
+void add_pawn_pushes(MoveList& moves, const BoardState& state, const Squares source) {
+  const Pieces pawn = colored(P, state.side);
   const u64 occupancy = state.occupancies[both];
-  const u64 own = state.occupancies[side];
-  const u64 enemy = state.occupancies[opponent(side)];
+  const auto is_free = [&](const Squares square) { return square != no_square && !get_bit(occupancy, square); };
 
-  // pawns
-  {
-    const Pieces pawn = colored(P, side);
-    const int forward = is_white ? -BoardGeometry::ranks : BoardGeometry::ranks;
-    // rows count from the 8th rank (row 0): a pawn on row 1 (white) or 6 (black)
-    // promotes with its next step
-    const int promotion_row = is_white ? 1 : 6;
-    const auto row_of = [](const Squares square) { return square / BoardGeometry::files; };
-    u64 bitboard = state.bitboards[pawn];
+  const Squares target = source + pawn_step(state.side);
+  if(!is_free(target))
+    return;
 
-    while(bitboard) {
-      const Squares source_square = pop_ls1b(bitboard);
-      const Squares target_square = source_square + forward;
-      const bool promotes = row_of(source_square) == promotion_row;
-
-      if(!captures_only && target_square != no_square && !get_bit(occupancy, target_square)) {
-        if(promotes) {
-          add_promotions(out_moves, state, source_square, target_square, pawn, false);
-        } else {
-          out_moves.add(Move::quiet_move(source_square, target_square, pawn));
-
-          // Double step, once per pawn: only while it has never moved (an army may
-          // start on any rank of its half; a classic army's are its home-rank pawns).
-          const Squares double_target = target_square + forward;
-          const bool can_double = get_bit(state.pawn_unmoved, source_square);
-
-          if(can_double && double_target != no_square && !get_bit(occupancy, double_target))
-            out_moves.add(Move::double_push_move(source_square, double_target, pawn));
-        }
-      }
-
-      u64 attacks = attack_tables.pawn[side][source_square] & enemy;
-
-      while(attacks) {
-        const Squares capture_square = pop_ls1b(attacks);
-
-        if(promotes)
-          add_promotions(out_moves, state, source_square, capture_square, pawn, true);
-        else
-          out_moves.add(Move::capture_move(source_square, capture_square, pawn));
-      }
-
-      if(state.en_passant != no_square) {
-        if(const u64 en_passant_attacks = attack_tables.pawn[side][source_square] & (one << state.en_passant))
-          out_moves.add(Move::en_passant_move(source_square, get_ls1b_index(en_passant_attacks), pawn));
-      }
-    }
+  if(is_about_to_promote(source, state.side)) {
+    add_promotions(moves, state, source, target, pawn, false);
+    return;
   }
 
-  const auto add_piece_moves = [&](const Pieces piece) {
-    u64 bitboard = state.bitboards[piece];
+  moves.add(Move::quiet_move(source, target, pawn));
 
-    while(bitboard) {
-      const Squares source_square = pop_ls1b(bitboard);
-      u64 attacks = get_piece_attacks(piece, source_square, occupancy) & (captures_only ? enemy : ~own);
+  const Squares double_target = target + pawn_step(state.side);
+  if(get_bit(state.pawn_unmoved, source) && is_free(double_target))
+    moves.add(Move::double_push_move(source, double_target, pawn));
+}
 
-      while(attacks) {
-        const Squares target_square = pop_ls1b(attacks);
-        out_moves.add(get_bit(enemy, target_square) ? Move::capture_move(source_square, target_square, piece)
-                                                    : Move::quiet_move(source_square, target_square, piece));
-      }
+void add_pawn_captures(MoveList& moves, const BoardState& state, const Squares source) {
+  const Pieces pawn = colored(P, state.side);
+  const u64 attacked = attack_tables.pawn[state.side][source];
+  const bool promotes = is_about_to_promote(source, state.side);
+
+  for(u64 targets = attacked & state.occupancies[opponent(state.side)]; targets;) {
+    const Squares target = pop_ls1b(targets);
+    if(promotes)
+      add_promotions(moves, state, source, target, pawn, true);
+    else
+      moves.add(Move::capture_move(source, target, pawn));
+  }
+
+  if(state.en_passant != no_square && get_bit(attacked, to_square(state.en_passant)))
+    moves.add(Move::en_passant_move(source, to_square(state.en_passant), pawn));
+}
+
+void add_pawn_moves(MoveList& moves, const BoardState& state, const bool captures_only) {
+  for(u64 pawns = state.bitboards[colored(P, state.side)]; pawns;) {
+    const Squares source = pop_ls1b(pawns);
+    if(!captures_only)
+      add_pawn_pushes(moves, state, source);
+    add_pawn_captures(moves, state, source);
+  }
+}
+
+// the moves of every `piece` (not a pawn) on the board, without castling
+void add_piece_moves(MoveList& moves, const BoardState& state, const Pieces piece, const bool captures_only) {
+  const u64 own = state.occupancies[state.side];
+  const u64 enemy = state.occupancies[opponent(state.side)];
+  const u64 allowed = captures_only ? enemy : ~own;
+
+  for(u64 pieces = state.bitboards[piece]; pieces;) {
+    const Squares source = pop_ls1b(pieces);
+
+    for(u64 targets = get_piece_attacks(piece, source, state.occupancies[both]) & allowed; targets;) {
+      const Squares target = pop_ls1b(targets);
+      moves.add(get_bit(enemy, target) ? Move::capture_move(source, target, piece) : Move::quiet_move(source, target, piece));
     }
+  }
+}
+
+// The rights alone decide who may castle (an army that may not has none). The way must be
+// free, and the king may not start on, pass or land on an attacked square.
+void add_castling_moves(MoveList& moves, const Board& board) {
+  const BoardState& state = board.state;
+  const auto any_attacked = [&](u64 squares) {
+    while(squares) {
+      if(board.is_square_attacked(pop_ls1b(squares), opponent(state.side)))
+        return true;
+    }
+    return false;
   };
 
-  for(const Pieces piece : officers)
-    add_piece_moves(colored(piece, side));
-
-  // castling: the rights alone decide (an army that may not castle has none); the
-  // squares the king starts on, passes and lands on may not be attacked
-  if(!captures_only) {
-    for(int index{ }; index < 4; ++index) {
-      const CastlingPath& path = castling.paths[index];
-      if(castling_side(index) != side || !(state.castle & castling_rights[index]) || (occupancy & path.empty))
-        continue;
-
-      bool path_attacked{ };
-      for(u64 squares = path.king_path; squares && !path_attacked;)
-        path_attacked = is_square_attacked(pop_ls1b(squares), opponent(side));
-      if(!path_attacked)
-        out_moves.add(Move::castling_move(path.king_from, path.rook_from, colored(K, side)));
-    }
+  for(int index{ }; index < 4; ++index) {
+    const bool has_right = castling_side(index) == state.side && (state.castle & castling_rights[index]);
+    const CastlingPath& path = board.castling.paths[index];
+    if(has_right && !(state.occupancies[both] & path.empty) && !any_attacked(path.king_path))
+      moves.add(Move::castling_move(path.king_from, path.rook_from, colored(K, state.side)));
   }
+}
 
-  add_piece_moves(colored(K, side));
+} // namespace
+
+void Board::generate_moves(MoveList& out_moves, const TypeMove type_move) const {
+  const bool captures_only = type_move == TypeMove::only_captures;
+  out_moves.clear();
+
+  // the order counts: the search tries moves with equal scores as they come
+  add_pawn_moves(out_moves, state, captures_only);
+  for(const Pieces piece : officers)
+    add_piece_moves(out_moves, state, colored(piece, state.side), captures_only);
+  if(!captures_only)
+    add_castling_moves(out_moves, *this);
+  add_piece_moves(out_moves, state, colored(K, state.side), captures_only);
 }
 
 expected<void, string_view> Board::parse_fen(const string_view fen) {
@@ -803,19 +811,19 @@ int Board::parse_move(string_view move_string) const {
   generate_moves(move_list);
 
   for(const int move : move_list) {
-    if(source_square != Move::get_move_source(move))
+    if(source_square != Move::source_of(move))
       continue;
     // castling: the king onto its rook, or the orthodox king's two-square move
-    if(Move::get_move_castling(move)) {
-      if(move_string.size() == 4 && (target_square == Move::get_move_target(move) || move_to_string(move) == move_string))
+    if(Move::is_castling(move)) {
+      if(move_string.size() == 4 && (target_square == Move::target_of(move) || move_to_string(move) == move_string))
         return move;
       continue;
     }
-    if(target_square != Move::get_move_target(move))
+    if(target_square != Move::target_of(move))
       continue;
 
     if(Move::is_promotion(move)) {
-      if(move_string.size() == 5 && Notation::promoted_pieces[Move::get_move_promoted(move)] == move_string[4])
+      if(move_string.size() == 5 && Notation::promoted_pieces[Move::promoted_of(move)] == move_string[4])
         return move;
       // continue the loop on other promotions (e.g. "e7e8r" when looking at e7e8q)
       continue;
@@ -830,14 +838,14 @@ int Board::parse_move(string_view move_string) const {
 }
 
 string Board::move_to_string(const int move) {
-  const Squares source = Move::get_move_source(move);
-  Squares target = Move::get_move_target(move);
+  const Squares source = Move::source_of(move);
+  Squares target = Move::target_of(move);
   // orthodox castling (king e1 / e8, rook in the corner) as the king's two-square move
-  if(Move::get_move_castling(move) && !chess960_notation && (source == e1 || source == e8) && (file_of(target) == 0 || file_of(target) == 7))
+  if(Move::is_castling(move) && !chess960_notation && (source == e1 || source == e8) && (file_of(target) == 0 || file_of(target) == 7))
     target = to_square(target + (file_of(target) == 0 ? 2 : -1));
   string text = string(Notation::square_to_coordinates[source]) + Notation::square_to_coordinates[target];
   if(Move::is_promotion(move))
-    text += Notation::promoted_pieces[Move::get_move_promoted(move)];
+    text += Notation::promoted_pieces[Move::promoted_of(move)];
   return text;
 }
 

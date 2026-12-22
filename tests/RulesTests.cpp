@@ -31,7 +31,7 @@ class rules_test_fixture : public testing::Test {
     board.generate_moves(list);
     int count{ };
     for(size_t i{ }; i < list.size(); ++i)
-      if(Move::get_move_source(list[i]) == source)
+      if(Move::source_of(list[i]) == source)
         ++count;
     return count;
   }
@@ -86,7 +86,7 @@ TEST_F(rules_test_fixture, amazon_promotion_hash_matches_the_same_position_from_
   ASSERT_TRUE(board.parse_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1 V"));
   const int promotion = parse("a7a8m");
   ASSERT_NE(promotion, 0);
-  EXPECT_EQ(Move::get_move_promoted(promotion), M);
+  EXPECT_EQ(Move::promoted_of(promotion), M);
   ASSERT_TRUE(board.make_move(promotion, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[M], a8));
   EXPECT_TRUE(hash_consistent());
@@ -120,14 +120,14 @@ TEST_F(rules_test_fixture, variant_side_promotes_to_archbishop_and_chancellor) {
   ASSERT_TRUE(board.parse_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1 V"));
   int promotion = parse("a7a8a");
   ASSERT_NE(promotion, 0);
-  EXPECT_EQ(Move::get_move_promoted(promotion), A);
+  EXPECT_EQ(Move::promoted_of(promotion), A);
   ASSERT_TRUE(board.make_move(promotion, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[A], a8));
 
   ASSERT_TRUE(board.parse_fen("7k/P7/8/8/8/8/8/K7 w - - 0 1 V"));
   promotion = parse("a7a8c");
   ASSERT_NE(promotion, 0);
-  EXPECT_EQ(Move::get_move_promoted(promotion), C);
+  EXPECT_EQ(Move::promoted_of(promotion), C);
   ASSERT_TRUE(board.make_move(promotion, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[C], a8));
 }
@@ -153,7 +153,7 @@ TEST_F(rules_test_fixture, mixed_game_compound_promotion_only_for_the_variant_si
   ASSERT_TRUE(board.parse_fen("K7/8/8/8/8/8/p7/7k b - - 0 1 v"));
   const int promotion = parse("a2a1a");
   ASSERT_NE(promotion, 0);
-  EXPECT_EQ(Move::get_move_promoted(promotion), a);
+  EXPECT_EQ(Move::promoted_of(promotion), a);
 }
 
 TEST_F(rules_test_fixture, mixed_game_classic_side_keeps_castling) {
@@ -161,7 +161,7 @@ TEST_F(rules_test_fixture, mixed_game_classic_side_keeps_castling) {
   ASSERT_TRUE(board.parse_fen("1A2k3/8/8/8/8/8/8/R3K2R w KQ - 0 1 v"));
   const int kingside = parse("e1g1");
   ASSERT_NE(kingside, 0);
-  EXPECT_TRUE(Move::get_move_castling(kingside));
+  EXPECT_TRUE(Move::is_castling(kingside));
   ASSERT_TRUE(board.make_move(kingside, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[K], g1));
   EXPECT_TRUE(get_bit(board.state.bitboards[R], f1));
@@ -169,7 +169,7 @@ TEST_F(rules_test_fixture, mixed_game_classic_side_keeps_castling) {
   ASSERT_TRUE(board.parse_fen("1A2k3/8/8/8/8/8/8/R3K2R w KQ - 0 1 v"));
   const int queenside = parse("e1c1");
   ASSERT_NE(queenside, 0);
-  EXPECT_TRUE(Move::get_move_castling(queenside));
+  EXPECT_TRUE(Move::is_castling(queenside));
 }
 
 TEST_F(rules_test_fixture, variant_side_never_castles) {
@@ -187,8 +187,8 @@ TEST_F(rules_test_fixture, castling_moves_king_and_rook) {
   const int queenside = parse("e1c1");
   ASSERT_NE(kingside, 0);
   ASSERT_NE(queenside, 0);
-  EXPECT_TRUE(Move::get_move_castling(kingside));
-  EXPECT_TRUE(Move::get_move_castling(queenside));
+  EXPECT_TRUE(Move::is_castling(kingside));
+  EXPECT_TRUE(Move::is_castling(queenside));
   ASSERT_TRUE(board.make_move(kingside, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[K], g1));
   EXPECT_TRUE(get_bit(board.state.bitboards[R], f1));
@@ -198,7 +198,7 @@ TEST_F(rules_test_fixture, en_passant_next_to_a_compound_piece) {
   ASSERT_TRUE(board.parse_fen("7k/8/8/3pP3/2A5/8/8/K7 w - d6 0 1 "));
   const int en_passant = parse("e5d6");
   ASSERT_NE(en_passant, 0);
-  EXPECT_TRUE(Move::get_move_enpassant(en_passant));
+  EXPECT_TRUE(Move::is_en_passant(en_passant));
   ASSERT_TRUE(board.make_move(en_passant, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[P], d6));
   EXPECT_FALSE(get_bit(board.state.bitboards[p], d5));
@@ -221,7 +221,7 @@ TEST_F(rules_test_fixture, variant_pawn_double_steps_from_the_first_rank) {
   ASSERT_TRUE(board.parse_fen("1aak3c/5n2/8/6n1/7M/6C1/8/2P1KP1P w - - 2 8 Vv c1f1h1"));
   const int double_step = parse("f1f3");
   ASSERT_NE(double_step, 0);
-  EXPECT_TRUE(Move::get_move_double(double_step));
+  EXPECT_TRUE(Move::is_double_push(double_step));
   ASSERT_TRUE(board.make_move(double_step, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[P], f3));
   EXPECT_EQ(board.state.en_passant, f2);
@@ -248,14 +248,14 @@ TEST_F(rules_test_fixture, field_eight_dash_forbids_the_double_step_of_a_moved_p
   // the LAN automation hang (match 8, ply 87): the h-pawn already walked h7-h6
   ASSERT_TRUE(board.parse_fen("8/5p2/7p/1K6/4a3/5k2/8/8 b - - 25 44 Vv -"));
   const int double_step = parse("h6h4");
-  EXPECT_TRUE(double_step == 0 || !Move::get_move_double(double_step));
+  EXPECT_TRUE(double_step == 0 || !Move::is_double_push(double_step));
 }
 
 TEST_F(rules_test_fixture, field_eight_square_allows_one_double_step) {
   ASSERT_TRUE(board.parse_fen("8/5p2/7p/1K6/4a3/5k2/8/8 b - - 25 44 Vv h6"));
   const int double_step = parse("h6h4");
   ASSERT_NE(double_step, 0);
-  EXPECT_TRUE(Move::get_move_double(double_step));
+  EXPECT_TRUE(Move::is_double_push(double_step));
   ASSERT_TRUE(board.make_move(double_step, TypeMove::all_moves));
   EXPECT_TRUE(get_bit(board.state.bitboards[p], h4));
   // the double step spent the pawn's right
@@ -263,7 +263,7 @@ TEST_F(rules_test_fixture, field_eight_square_allows_one_double_step) {
 
   ASSERT_TRUE(play("b5b4"));
   const int second_double = parse("h4h2");
-  EXPECT_TRUE(second_double == 0 || !Move::get_move_double(second_double));
+  EXPECT_TRUE(second_double == 0 || !Move::is_double_push(second_double));
 }
 
 // Without field 8 (or with "-") no variant pawn may double-step; a classic side's
@@ -272,7 +272,7 @@ TEST_F(rules_test_fixture, without_field_eight_no_variant_pawn_double_steps) {
   ASSERT_TRUE(board.parse_fen("8/5p2/7p/1K6/4a3/5k2/8/8 b - - 25 44 Vv"));
   EXPECT_EQ(board.state.pawn_unmoved, zero);
   const int double_step = parse("h6h4");
-  EXPECT_TRUE(double_step == 0 || !Move::get_move_double(double_step));
+  EXPECT_TRUE(double_step == 0 || !Move::is_double_push(double_step));
 
   ASSERT_TRUE(board.parse_fen("4k3/p7/8/8/8/8/P7/4K3 w - - 0 1 Vv"));
   EXPECT_EQ(parse("a2a4"), 0);

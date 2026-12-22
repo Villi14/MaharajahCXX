@@ -279,11 +279,11 @@ void Game::print_move_list() const {
   for(const int move : moves_list) {
     // clang-format off
     ss << "      " << left << setw(5) << Board::move_to_string(move) << right
-       << "   " << Notation::display_pieces[Move::get_move_piece(move)]
-       << "         " << (Move::get_move_capture(move) ? 1 : 0)
-       << "         " << (Move::get_move_double(move) ? 1 : 0)
-       << "         " << (Move::get_move_enpassant(move) ? 1 : 0)
-       << "         " << (Move::get_move_castling(move) ? 1 : 0) << "\n";
+       << "   " << Notation::display_pieces[Move::piece_of(move)]
+       << "         " << (Move::is_capture(move) ? 1 : 0)
+       << "         " << (Move::is_double_push(move) ? 1 : 0)
+       << "         " << (Move::is_en_passant(move) ? 1 : 0)
+       << "         " << (Move::is_castling(move) ? 1 : 0) << "\n";
     // clang-format on
   }
 

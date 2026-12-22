@@ -224,7 +224,7 @@ bool play_game(Engine& engine, std::mt19937& rng, const GenOptions& options, std
     black_wins = adjudicate && score <= -options.win_score ? black_wins + 1 : 0;
     quiet = ply + opening_plies >= draw_from_ply && std::abs(score) <= draw_score ? quiet + 1 : 0;
 
-    if(!board.in_check() && !Move::get_move_capture(searched.best_move) && !Move::is_promotion(searched.best_move) && std::abs(score) < Scores::mate_score &&
+    if(!board.in_check() && !Move::is_capture(searched.best_move) && !Move::is_promotion(searched.best_move) && std::abs(score) < Scores::mate_score &&
        !Endgame::is_bare_king_win(board.state))
       fens.push_back(board.to_fen() + ';' + std::to_string(score));
 

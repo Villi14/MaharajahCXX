@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -60,24 +61,31 @@ string castling_text_to_move(Board& board, const string_view text) {
   MoveList list;
   board.generate_moves(list);
   for(const int move : list) {
-    if(!Move::get_move_castling(move))
+    if(!Move::is_castling(move))
       continue;
     // stored as the king onto its rook: the rook's side of the king says which castling
-    const bool rook_kingside = (Move::get_move_target(move) & 7) > (Move::get_move_source(move) & 7);
+    const bool rook_kingside = (Move::target_of(move) & 7) > (Move::source_of(move) & 7);
     if(rook_kingside == kingside)
       return Board::move_to_string(move);
   }
   return string{ text };
 }
 
+bool is_one_of(const string_view command, const initializer_list<string_view> words) {
+  return ranges::find(words, command) != words.end();
+}
+
+// commands that ask nothing of the engine between searches
+bool is_ignored(const string_view command) {
+  return command.empty() ||
+         is_one_of(command,
+                   { "xboard", "accepted", "rejected", "random", "computer", "name", "rating", "ics", "easy", "hard", "draw", "hint", "bk", "otim", ".", "?" });
+}
+
 // commands that may wait until the search is over without spoiling it
 bool keeps_search(const string_view command) {
-  for(const string_view word : { "time",     "otim",     "post", "nopost", "easy", "hard", "computer", "name",  "rating", "ics",  "random",
-                                 "accepted", "rejected", "ping", "level",  "st",   "sd",   "memory",   "cores", "option", "hint", "bk" }) {
-    if(command == word)
-      return true;
-  }
-  return false;
+  return is_one_of(command, { "time",     "otim",     "post", "nopost", "easy", "hard", "computer", "name",  "rating", "ics",  "random",
+                              "accepted", "rejected", "ping", "level",  "st",   "sd",   "memory",   "cores", "option", "hint", "bk" });
 }
 
 } // namespace
@@ -118,41 +126,52 @@ void Game::xboard_user_move(const string_view text) {
     xboard_think();
 }
 
-void Game::xboard_think() {
-  Board& board = engine_.board;
+void Game::print_xboard_result() const {
+  const Board& board = engine_.board;
+  if(!board.in_check())
+    cout << "1/2-1/2 {Stalemate}\n" << flush;
+  else if(board.state.side == white)
+    cout << "0-1 {Black mates}\n" << flush;
+  else
+    cout << "1-0 {White mates}\n" << flush;
+}
 
-  // nothing to play: the game is over, and the result says why
-  if(!board.has_legal_move()) {
-    if(!board.in_check())
-      cout << "1/2-1/2 {Stalemate}\n" << flush;
-    else if(board.state.side == white)
-      cout << "0-1 {Black mates}\n" << flush;
-    else
-      cout << "1-0 {White mates}\n" << flush;
+void Game::set_xboard_time_limits() {
+  if(xboard_.movetime_ms > 0) {
+    set_time_limits(-1, 0, 1, xboard_.movetime_ms);
     return;
   }
 
-  const int depth = xboard_.depth > 0 ? min(xboard_.depth, static_cast<int>(Limits::max_ply)) : -1;
-  if(xboard_.movetime_ms > 0) {
-    set_time_limits(-1, 0, 1, xboard_.movetime_ms);
-  } else {
-    const int clock = xboard_.clock_ms >= 0 ? xboard_.clock_ms : xboard_.base_ms;
-    // the moves this side has made since the start: the moves list alternates and the
-    // engine is on move, so half of it
-    const int mps = xboard_.moves_per_session;
-    const int moves_to_go = mps > 0 ? mps - static_cast<int>(xboard_.moves.size() / 2) % mps : 30;
-    set_time_limits(clock, xboard_.increment_ms, moves_to_go, -1);
-  }
+  const int clock = xboard_.clock_ms >= 0 ? xboard_.clock_ms : xboard_.base_ms;
+  // the moves this side has made since the start: the moves list alternates and the
+  // engine is on move, so half of it
+  const int moves_made = static_cast<int>(xboard_.moves.size() / 2);
+  const int session = xboard_.moves_per_session;
+  const int moves_to_go = session > 0 ? session - moves_made % session : 30;
+  set_time_limits(clock, xboard_.increment_ms, moves_to_go, -1);
+}
 
-  TimeControl& time = engine_.time_control;
+SearchResult Game::xboard_search(ostream* info) {
   // "?" (move now) and "quit" are heard however the search is limited
-  time.poll_input = true;
+  engine_.time_control.poll_input = true;
   stop_requested_ = false;
   discard_move_ = false;
 
-  const SearchResult result = run_search(engine_, depth == -1 ? Limits::max_ply : depth, xboard_.post ? &cout : nullptr);
+  const int max_depth = Limits::max_ply;
+  return run_search(engine_, xboard_.depth > 0 ? min(xboard_.depth, max_depth) : max_depth, info);
+}
 
-  if(discard_move_ || time.quit || !result.best_move)
+void Game::xboard_think() {
+  // nothing to play: the game is over
+  if(!engine_.board.has_legal_move()) {
+    print_xboard_result();
+    return;
+  }
+
+  set_xboard_time_limits();
+  const SearchResult result = xboard_search(xboard_.post ? &cout : nullptr);
+
+  if(discard_move_ || engine_.time_control.quit || !result.best_move)
     return;
 
   const string move = Board::move_to_string(result.best_move);
@@ -162,14 +181,8 @@ void Game::xboard_think() {
 }
 
 void Game::xboard_analyze() {
-  TimeControl& time = engine_.time_control;
   set_time_limits(-1, 0, 30, -1);
-  time.poll_input = true;
-  stop_requested_ = false;
-  discard_move_ = false;
-
-  const int depth = xboard_.depth > 0 ? min(xboard_.depth, static_cast<int>(Limits::max_ply)) : Limits::max_ply;
-  run_search(engine_, depth, &cout);
+  xboard_search(&cout);
 
   // searched out (a mate, a depth limit): the analysis waits for the next command
   while(!stop_requested_)
@@ -216,47 +229,90 @@ void Game::read_xboard_search_input(string&& line) {
   pending_.push_back(std::move(line));
 }
 
+void Game::xboard_new_game() {
+  xboard_.start_fen = Fen::start_position;
+  xboard_.moves.clear();
+  xboard_.maharajahd = false;
+  xboard_.fischerandom = false;
+  Board::chess960_notation = false;
+  xboard_.force = false;
+  xboard_.engine_side = black;
+  xboard_.depth = -1;
+  xboard_.clock_ms = -1;
+  xboard_replay();
+  engine_.transposition_table.clear();
+}
+
+// normal and maharajahd: the same start and moves, only setboard's notation differs;
+// fischerandom: the start comes by setboard, castling is the king onto its rook
+void Game::xboard_variant(const string_view name) {
+  if(!is_one_of(name, { "normal", "maharajahd", "fischerandom" })) {
+    cout << "Error (unsupported variant): " << name << '\n' << flush;
+    return;
+  }
+  xboard_.maharajahd = name == "maharajahd";
+  xboard_.fischerandom = name == "fischerandom";
+  Board::chess960_notation = xboard_.fischerandom;
+}
+
+// "MPS BASE INC"
+void Game::xboard_level(const string_view arguments) {
+  const auto [moves_per_session, after_moves] = split_command(arguments);
+  const auto [base, increment] = split_command(after_moves);
+  xboard_.moves_per_session = max(parse_number(moves_per_session), 0);
+  xboard_.base_ms = base_to_ms(base);
+  xboard_.increment_ms = seconds_to_ms(increment);
+  xboard_.movetime_ms = 0;
+}
+
+void Game::xboard_setboard(const string_view fen) {
+  if(const auto loaded = engine_.set_position(fen); !loaded) {
+    cout << "tellusererror Illegal position: " << loaded.error() << '\n' << flush;
+    xboard_replay();
+    return;
+  }
+  xboard_.start_fen = string{ fen };
+  xboard_.moves.clear();
+}
+
+void Game::xboard_undo(const size_t count) {
+  xboard_.moves.resize(xboard_.moves.size() - min(count, xboard_.moves.size()));
+  xboard_replay();
+}
+
+// "NAME=VALUE", or "NAME" alone
+void Game::xboard_option(const string_view text) {
+  const auto equals = text.find('=');
+  const string_view name = text.substr(0, equals);
+  const string_view value = equals == string_view::npos ? string_view{ } : text.substr(equals + 1);
+  if(!set_option(name, value))
+    cout << "Error (unknown option): " << name << '\n' << flush;
+}
+
 bool Game::xboard_command(const string_view line) {
   const auto [command, rest] = split_command(line);
 
-  if(command.empty() || command == "xboard" || command == "accepted" || command == "rejected" || command == "random" || command == "computer" ||
-     command == "name" || command == "rating" || command == "ics" || command == "easy" || command == "hard" || command == "draw" || command == "hint" ||
-     command == "bk" || command == "otim" || command == "." || command == "?") {
+  if(is_ignored(command))
     return true;
-  }
-
   if(command == "quit")
     return false;
 
-  if(command == "protover") {
-    print_xboard_features();
-  } else if(command == "ping") {
-    cout << "pong " << rest << '\n' << flush;
-  } else if(command == "new") {
-    xboard_.start_fen = Fen::start_position;
-    xboard_.moves.clear();
-    xboard_.maharajahd = false;
-    xboard_.fischerandom = false;
-    Board::chess960_notation = false;
-    xboard_.force = false;
-    xboard_.engine_side = black;
-    xboard_.depth = -1;
-    xboard_.clock_ms = -1;
-    xboard_replay();
-    engine_.transposition_table.clear();
+  // the game
+  if(command == "new") {
+    xboard_new_game();
   } else if(command == "variant") {
-    // normal and maharajahd: the same start and moves, only setboard's notation differs;
-    // fischerandom: the start comes by setboard, castling is the king onto its rook
-    if(rest == "normal" || rest == "maharajahd" || rest == "fischerandom") {
-      xboard_.maharajahd = rest == "maharajahd";
-      xboard_.fischerandom = rest == "fischerandom";
-      Board::chess960_notation = xboard_.fischerandom;
-    } else {
-      cout << "Error (unsupported variant): " << rest << '\n' << flush;
-    }
-  } else if(command == "force") {
-    xboard_.force = true;
-  } else if(command == "result") {
+    xboard_variant(rest);
+  } else if(command == "setboard") {
+    xboard_setboard(rest);
+  } else if(command == "usermove") {
+    xboard_user_move(rest);
+  } else if(command == "undo") {
+    xboard_undo(1);
+  } else if(command == "remove") {
+    xboard_undo(2);
+  }
+  // who plays
+  else if(command == "force" || command == "result") {
     xboard_.force = true;
   } else if(command == "go") {
     xboard_.force = false;
@@ -264,14 +320,15 @@ bool Game::xboard_command(const string_view line) {
     xboard_think();
   } else if(command == "playother") {
     xboard_.force = false;
-    xboard_.engine_side = engine_.board.state.side == white ? black : white;
-  } else if(command == "level") {
-    const auto [mps, after_mps] = split_command(rest);
-    const auto [base, increment] = split_command(after_mps);
-    xboard_.moves_per_session = max(parse_number(mps), 0);
-    xboard_.base_ms = base_to_ms(base);
-    xboard_.increment_ms = seconds_to_ms(increment);
-    xboard_.movetime_ms = 0;
+    xboard_.engine_side = opponent(engine_.board.state.side);
+  } else if(command == "analyze") {
+    xboard_.analyzing = true;
+  } else if(command == "exit") {
+    xboard_.analyzing = false;
+  }
+  // the limits of a search
+  else if(command == "level") {
+    xboard_level(rest);
   } else if(command == "st") {
     xboard_.movetime_ms = seconds_to_ms(rest);
   } else if(command == "sd") {
@@ -279,40 +336,25 @@ bool Game::xboard_command(const string_view line) {
   } else if(command == "time") {
     // centiseconds
     xboard_.clock_ms = max(parse_number(rest), 0) * 10;
-  } else if(command == "usermove") {
-    xboard_user_move(rest);
-  } else if(command == "setboard") {
-    if(const auto loaded = engine_.set_position(rest); !loaded) {
-      cout << "tellusererror Illegal position: " << loaded.error() << '\n' << flush;
-      xboard_replay();
-    } else {
-      xboard_.start_fen = string{ rest };
-      xboard_.moves.clear();
-    }
-  } else if(command == "undo" || command == "remove") {
-    const size_t count = min<size_t>(command == "undo" ? 1 : 2, xboard_.moves.size());
-    xboard_.moves.resize(xboard_.moves.size() - count);
-    xboard_replay();
+  }
+  // the engine
+  else if(command == "protover") {
+    print_xboard_features();
+  } else if(command == "ping") {
+    cout << "pong " << rest << '\n' << flush;
   } else if(command == "post") {
     xboard_.post = true;
   } else if(command == "nopost") {
     xboard_.post = false;
-  } else if(command == "analyze") {
-    xboard_.analyzing = true;
-  } else if(command == "exit") {
-    xboard_.analyzing = false;
   } else if(command == "memory") {
     set_option("Hash", rest);
   } else if(command == "cores") {
     set_option("Threads", rest);
   } else if(command == "option") {
-    const auto equals = rest.find('=');
-    const string_view name = rest.substr(0, equals);
-    const string_view value = equals == string_view::npos ? string_view{ } : rest.substr(equals + 1);
-    if(!set_option(name, value))
-      cout << "Error (unknown option): " << name << '\n' << flush;
-  } else if(engine_.board.parse_move(castling_text_to_move(engine_.board, command))) {
-    // a move without "usermove" (a GUI that rejected the feature)
+    xboard_option(rest);
+  }
+  // a move without "usermove" (a GUI that rejected the feature)
+  else if(engine_.board.parse_move(castling_text_to_move(engine_.board, command))) {
     xboard_user_move(command);
   } else {
     cout << "Error (unknown command): " << command << '\n' << flush;

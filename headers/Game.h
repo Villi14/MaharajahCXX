@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine.h"
+#include "Search.h"
 
 #include <deque>
 #include <string>
@@ -86,11 +87,25 @@ struct Game {
   void print_xboard_features() const;
   // loads start_fen and plays the moves again
   void xboard_replay();
+  // the commands of the same names
+  void xboard_new_game();
+  void xboard_variant(std::string_view name);
+  void xboard_level(std::string_view arguments);
+  void xboard_setboard(std::string_view fen);
+  void xboard_option(std::string_view text);
+  // takes back up to `count` moves ("undo" one, "remove" two)
+  void xboard_undo(std::size_t count);
   void xboard_user_move(std::string_view move);
   // searches and plays the engine's move, or reports the result when there is none
   void xboard_think();
   // analyses until a command interrupts it
   void xboard_analyze();
+  // the result of a game whose side to move has no legal move
+  void print_xboard_result() const;
+  // the limits of the engine's next move, from "level", "st" and "time"
+  void set_xboard_time_limits();
+  // searches to the depth of "sd", listening for commands; the time limits are set before
+  SearchResult xboard_search(std::ostream* info);
   // a line that arrived during an xboard search (see read_search_input)
   void read_xboard_search_input(std::string&& line);
 

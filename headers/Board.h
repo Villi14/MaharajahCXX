@@ -38,6 +38,8 @@ struct CastlingSetup {
   // the side of the king the rook stands on decides king- or queenside
   [[nodiscard]] static CastlingPath path(Squares king_from, Squares rook_from);
   void set(int right_index, const CastlingPath& path);
+  // the path of the king and the rook on these squares, nullptr if they may never castle
+  [[nodiscard]] const CastlingPath* find(Squares king_from, Squares rook_from) const;
 };
 
 struct Board {

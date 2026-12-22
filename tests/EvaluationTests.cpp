@@ -65,7 +65,7 @@ TEST_F(evaluation_test_fixture, see_knight_takes_undefended_bishop_wins) {
   ASSERT_TRUE(board.parse_fen("8/1k6/1b6/3N4/8/8/8/4K3 w - - 0 1 "));
   const int move = board.parse_move("d5b6");
   ASSERT_NE(move, 0);
-  EXPECT_TRUE(Move::get_move_capture(move));
+  EXPECT_TRUE(Move::is_capture(move));
   EXPECT_GT(see_evaluate(board, move), 0);
 }
 

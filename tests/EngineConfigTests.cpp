@@ -129,8 +129,8 @@ TEST_F(transposition_test_fixture, packed_entries_keep_sign_mate_scores_and_flag
 
 TEST_F(transposition_test_fixture, best_move_is_kept_at_any_depth) {
   constexpr u64 key{ 0x0FEDCBA987654321 };
-  const int move = Move::encode_move(Move{ e2, e4, P, no_pieces, false, true, false, false });
-  const int castling = Move::encode_move(Move{ e1, g1, K, no_pieces, false, false, false, true });
+  const int move = Move::encode(Move{ e2, e4, P, no_pieces, false, true, false, false });
+  const int castling = Move::encode(Move{ e1, g1, K, no_pieces, false, false, false, true });
 
   table.write(key, 40, 5, HashFlag::beta, 0, move);
   const TranspositionTable::Probe shallow = table.probe(key, -Scores::infinity, Scores::infinity, 9, 0);

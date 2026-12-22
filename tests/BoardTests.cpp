@@ -35,9 +35,9 @@ class board_test_fixture : public testing::Test {
     string out;
     for(size_t i{ }; i < list.size(); ++i) {
       const int move = list[i];
-      const auto src = Move::get_move_source(move);
-      const auto dst = Move::get_move_target(move);
-      const auto promo = Move::get_move_promoted(move);
+      const auto src = Move::source_of(move);
+      const auto dst = Move::target_of(move);
+      const auto promo = Move::promoted_of(move);
       out += string(Notation::square_to_coordinates[src]) + string(Notation::square_to_coordinates[dst]);
       if(promo != no_pieces) {
         out += Notation::promoted_pieces[promo];
@@ -178,15 +178,15 @@ TEST_F(board_test_fixture, generate_moves_test) {
     const Squares target = square - BoardGeometry::ranks;
     if(target != no_square) {
       if(square >= a7 && square <= h7) {
-        expected.push_back(Move::encode_move(Move{ square, target, P, Q, false, false, false, false }));
-        expected.push_back(Move::encode_move(Move{ square, target, P, R, false, false, false, false }));
-        expected.push_back(Move::encode_move(Move{ square, target, P, B, false, false, false, false }));
-        expected.push_back(Move::encode_move(Move{ square, target, P, N, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, P, Q, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, P, R, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, P, B, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, P, N, false, false, false, false }));
       } else {
-        expected.push_back(Move::encode_move(Move{ square, target, P, no_pieces, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, P, no_pieces, false, false, false, false }));
         if(square >= a2 && square <= h2) {
           const Squares double_target = square - (BoardGeometry::ranks * 2);
-          expected.push_back(Move::encode_move(Move{ square, double_target, P, no_pieces, false, true, false, false }));
+          expected.push_back(Move::encode(Move{ square, double_target, P, no_pieces, false, true, false, false }));
         }
       }
     }
@@ -201,15 +201,15 @@ TEST_F(board_test_fixture, generate_moves_test) {
     const Squares target = square + BoardGeometry::ranks;
     if(target != no_square) {
       if(square >= a2 && square <= h2) {
-        expected.push_back(Move::encode_move(Move{ square, target, p, q, false, false, false, false }));
-        expected.push_back(Move::encode_move(Move{ square, target, p, r, false, false, false, false }));
-        expected.push_back(Move::encode_move(Move{ square, target, p, b, false, false, false, false }));
-        expected.push_back(Move::encode_move(Move{ square, target, p, n, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, p, q, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, p, r, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, p, b, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, p, n, false, false, false, false }));
       } else {
-        expected.push_back(Move::encode_move(Move{ square, target, p, no_pieces, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, p, no_pieces, false, false, false, false }));
         if(square >= a7 && square <= h7) {
           const Squares double_target = square + (BoardGeometry::ranks * 2);
-          expected.push_back(Move::encode_move(Move{ square, double_target, p, no_pieces, false, true, false, false }));
+          expected.push_back(Move::encode(Move{ square, double_target, p, no_pieces, false, true, false, false }));
         }
       }
     }
@@ -224,7 +224,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
     u64 attacks = attack_tables.knight[square] & ~board.state.occupancies[white];
     while(attacks) {
       const Squares target = get_ls1b_index(attacks);
-      expected.push_back(Move::encode_move(Move{ square, target, N, no_pieces, false, false, false, false }));
+      expected.push_back(Move::encode(Move{ square, target, N, no_pieces, false, false, false, false }));
       pop_bit(attacks, target);
     }
     expect_moves(expected);
@@ -236,7 +236,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
     u64 attacks = attack_tables.knight[square] & ~board.state.occupancies[black];
     while(attacks) {
       const Squares target = get_ls1b_index(attacks);
-      expected.push_back(Move::encode_move(Move{ square, target, n, no_pieces, false, false, false, false }));
+      expected.push_back(Move::encode(Move{ square, target, n, no_pieces, false, false, false, false }));
       pop_bit(attacks, target);
     }
     expect_moves(expected);
@@ -250,7 +250,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
       u64 attacks = build_slider_attacks(piece, square) & ~board.state.occupancies[white];
       while(attacks) {
         const Squares target = get_ls1b_index(attacks);
-        expected.push_back(Move::encode_move(Move{ square, target, piece, no_pieces, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, piece, no_pieces, false, false, false, false }));
         pop_bit(attacks, target);
       }
       expect_moves(expected);
@@ -264,7 +264,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
       u64 attacks = build_slider_attacks(piece, square) & ~board.state.occupancies[black];
       while(attacks) {
         const Squares target = get_ls1b_index(attacks);
-        expected.push_back(Move::encode_move(Move{ square, target, piece, no_pieces, false, false, false, false }));
+        expected.push_back(Move::encode(Move{ square, target, piece, no_pieces, false, false, false, false }));
         pop_bit(attacks, target);
       }
       expect_moves(expected);
@@ -278,7 +278,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
     u64 attacks = attack_tables.king[square] & ~board.state.occupancies[white];
     while(attacks) {
       const Squares target = get_ls1b_index(attacks);
-      expected.push_back(Move::encode_move(Move{ square, target, K, no_pieces, false, false, false, false }));
+      expected.push_back(Move::encode(Move{ square, target, K, no_pieces, false, false, false, false }));
       pop_bit(attacks, target);
     }
     expect_moves(expected);
@@ -290,7 +290,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
     u64 attacks = attack_tables.king[square] & ~board.state.occupancies[black];
     while(attacks) {
       const Squares target = get_ls1b_index(attacks);
-      expected.push_back(Move::encode_move(Move{ square, target, k, no_pieces, false, false, false, false }));
+      expected.push_back(Move::encode(Move{ square, target, k, no_pieces, false, false, false, false }));
       pop_bit(attacks, target);
     }
     expect_moves(expected);
@@ -305,7 +305,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e1g1 = Move::encode_move(Move{ e1, h1, K, no_pieces, false, false, false, true });
+  const int e1g1 = Move::encode(Move{ e1, h1, K, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e1g1));
 
   // Block castling by attacking g1
@@ -327,7 +327,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e1c1 = Move::encode_move(Move{ e1, a1, K, no_pieces, false, false, false, true });
+  const int e1c1 = Move::encode(Move{ e1, a1, K, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e1c1));
 
   // Block queenside castling by attacking c1
@@ -350,7 +350,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e8g8 = Move::encode_move(Move{ e8, h8, k, no_pieces, false, false, false, true });
+  const int e8g8 = Move::encode(Move{ e8, h8, k, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e8g8));
 
   // Block castling by attacking g8
@@ -372,7 +372,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e8c8 = Move::encode_move(Move{ e8, a8, k, no_pieces, false, false, false, true });
+  const int e8c8 = Move::encode(Move{ e8, a8, k, no_pieces, false, false, false, true });
   EXPECT_TRUE(has_move(moves_list, e8c8));
 
   // Block queenside castling by attacking c8
@@ -394,7 +394,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights) {
   board.state.castle = wk | wq;
   board.update_occupancies();
 
-  const int king_move = Move::encode_move(Move{ e1, e2, K, no_pieces, false, false, false, false });
+  const int king_move = Move::encode(Move{ e1, e2, K, no_pieces, false, false, false, false });
   board.make_move(king_move, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle, 0);
 
@@ -405,7 +405,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights) {
   board.state.castle = wk | wq;
   board.update_occupancies();
 
-  const int rook_move = Move::encode_move(Move{ h1, h2, R, no_pieces, false, false, false, false });
+  const int rook_move = Move::encode(Move{ h1, h2, R, no_pieces, false, false, false, false });
   board.make_move(rook_move, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle & wk, 0);
   EXPECT_NE(board.state.castle & wq, 0);
@@ -418,7 +418,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights) {
   board.state.castle = bk | bq;
   board.update_occupancies();
 
-  const int king_move = Move::encode_move(Move{ e8, e7, k, no_pieces, false, false, false, false });
+  const int king_move = Move::encode(Move{ e8, e7, k, no_pieces, false, false, false, false });
   board.make_move(king_move, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle, 0);
 
@@ -429,7 +429,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights) {
   board.state.castle = bk | bq;
   board.update_occupancies();
 
-  const int rook_move = Move::encode_move(Move{ h8, h7, r, no_pieces, false, false, false, false });
+  const int rook_move = Move::encode(Move{ h8, h7, r, no_pieces, false, false, false, false });
   board.make_move(rook_move, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle & bk, 0);
   EXPECT_NE(board.state.castle & bq, 0);
@@ -445,7 +445,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights_on_rook_captu
   board.state.castle = wk | wq;
   board.update_occupancies();
 
-  const int bishop_capture_h1 = Move::encode_move(Move{ d5, h1, b, no_pieces, true, false, false, false });
+  const int bishop_capture_h1 = Move::encode(Move{ d5, h1, b, no_pieces, true, false, false, false });
   board.make_move(bishop_capture_h1, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle & wk, 0);
   EXPECT_NE(board.state.castle & wq, 0);
@@ -459,7 +459,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights_on_rook_captu
   board.state.castle = wk | wq;
   board.update_occupancies();
 
-  const int bishop_capture_a1 = Move::encode_move(Move{ d4, a1, b, no_pieces, true, false, false, false });
+  const int bishop_capture_a1 = Move::encode(Move{ d4, a1, b, no_pieces, true, false, false, false });
   board.make_move(bishop_capture_a1, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle & wq, 0);
   EXPECT_NE(board.state.castle & wk, 0);
@@ -475,7 +475,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights_on_rook_captu
   board.state.castle = bk | bq;
   board.update_occupancies();
 
-  const int queen_capture_h8 = Move::encode_move(Move{ h5, h8, Q, no_pieces, true, false, false, false });
+  const int queen_capture_h8 = Move::encode(Move{ h5, h8, Q, no_pieces, true, false, false, false });
   board.make_move(queen_capture_h8, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle & bk, 0);
   EXPECT_NE(board.state.castle & bq, 0);
@@ -489,7 +489,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights_on_rook_captu
   board.state.castle = bk | bq;
   board.update_occupancies();
 
-  const int queen_capture_a8 = Move::encode_move(Move{ a5, a8, Q, no_pieces, true, false, false, false });
+  const int queen_capture_a8 = Move::encode(Move{ a5, a8, Q, no_pieces, true, false, false, false });
   board.make_move(queen_capture_a8, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle & bq, 0);
   EXPECT_NE(board.state.castle & bk, 0);
@@ -504,7 +504,7 @@ TEST_F(board_test_fixture, make_move_does_not_update_castling_rights_on_non_rook
   board.state.castle = wk | wq | bk | bq;
   board.update_occupancies();
 
-  const int queen_capture_h7 = Move::encode_move(Move{ h5, h7, Q, no_pieces, true, false, false, false });
+  const int queen_capture_h7 = Move::encode(Move{ h5, h7, Q, no_pieces, true, false, false, false });
   board.make_move(queen_capture_h7, TypeMove::all_moves);
   EXPECT_EQ(board.state.castle, wk | wq | bk | bq);
 }
@@ -517,7 +517,7 @@ TEST_F(board_test_fixture, generate_moves_white_en_passant) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e5d6 = Move::encode_move(Move{ e5, d6, P, no_pieces, true, false, true, false });
+  const int e5d6 = Move::encode(Move{ e5, d6, P, no_pieces, true, false, true, false });
   EXPECT_TRUE(has_move(moves_list, e5d6));
 }
 
@@ -529,7 +529,7 @@ TEST_F(board_test_fixture, generate_moves_black_en_passant) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int d4e3 = Move::encode_move(Move{ d4, e3, p, no_pieces, true, false, true, false });
+  const int d4e3 = Move::encode(Move{ d4, e3, p, no_pieces, true, false, true, false });
   EXPECT_TRUE(has_move(moves_list, d4e3));
 }
 
@@ -558,7 +558,7 @@ TEST_F(board_test_fixture, generate_moves_pawn_captures) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int d4c5 = Move::encode_move(Move{ d4, c5, P, no_pieces, true, false, false, false });
+  const int d4c5 = Move::encode(Move{ d4, c5, P, no_pieces, true, false, false, false });
   EXPECT_TRUE(has_move(moves_list, d4c5));
 
   reset_board(board, black);
@@ -567,7 +567,7 @@ TEST_F(board_test_fixture, generate_moves_pawn_captures) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e5f4 = Move::encode_move(Move{ e5, f4, p, no_pieces, true, false, false, false });
+  const int e5f4 = Move::encode(Move{ e5, f4, p, no_pieces, true, false, false, false });
   EXPECT_TRUE(has_move(moves_list, e5f4));
 }
 
@@ -578,10 +578,10 @@ TEST_F(board_test_fixture, generate_moves_promotion) {
   board.generate_moves(moves_list);
 
   EXPECT_EQ(moves_list.size(), 4);
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ a7, a8, P, Q, false, false, false, false })));
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ a7, a8, P, R, false, false, false, false })));
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ a7, a8, P, B, false, false, false, false })));
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ a7, a8, P, N, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ a7, a8, P, Q, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ a7, a8, P, R, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ a7, a8, P, B, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ a7, a8, P, N, false, false, false, false })));
 
   reset_board(board, black);
   board.state.bitboards[p] = (one << h2);
@@ -589,10 +589,10 @@ TEST_F(board_test_fixture, generate_moves_promotion) {
   board.generate_moves(moves_list);
 
   EXPECT_EQ(moves_list.size(), 4);
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ h2, h1, p, q, false, false, false, false })));
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ h2, h1, p, r, false, false, false, false })));
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ h2, h1, p, b, false, false, false, false })));
-  EXPECT_TRUE(has_move(moves_list, Move::encode_move(Move{ h2, h1, p, n, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ h2, h1, p, q, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ h2, h1, p, r, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ h2, h1, p, b, false, false, false, false })));
+  EXPECT_TRUE(has_move(moves_list, Move::encode(Move{ h2, h1, p, n, false, false, false, false })));
 }
 
 TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
@@ -604,7 +604,7 @@ TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e1g1 = Move::encode_move(Move{ e1, h1, K, no_pieces, false, false, false, true });
+  const int e1g1 = Move::encode(Move{ e1, h1, K, no_pieces, false, false, false, true });
   EXPECT_FALSE(has_move(moves_list, e1g1));
 
   reset_board(board, black);
@@ -615,7 +615,7 @@ TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int e8g8 = Move::encode_move(Move{ e8, h8, k, no_pieces, false, false, false, true });
+  const int e8g8 = Move::encode(Move{ e8, h8, k, no_pieces, false, false, false, true });
   EXPECT_FALSE(has_move(moves_list, e8g8));
 }
 
@@ -626,7 +626,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int a1a2 = Move::encode_move(Move{ a1, a2, R, no_pieces, false, false, false, false });
+  const int a1a2 = Move::encode(Move{ a1, a2, R, no_pieces, false, false, false, false });
   EXPECT_FALSE(has_move(moves_list, a1a2));
 
   reset_board(board, white);
@@ -635,7 +635,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int c1d2 = Move::encode_move(Move{ c1, d2, B, no_pieces, false, false, false, false });
+  const int c1d2 = Move::encode(Move{ c1, d2, B, no_pieces, false, false, false, false });
   EXPECT_FALSE(has_move(moves_list, c1d2));
 
   reset_board(board, black);
@@ -644,7 +644,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int a8a7 = Move::encode_move(Move{ a8, a7, r, no_pieces, false, false, false, false });
+  const int a8a7 = Move::encode(Move{ a8, a7, r, no_pieces, false, false, false, false });
   EXPECT_FALSE(has_move(moves_list, a8a7));
 
   reset_board(board, black);
@@ -653,7 +653,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   board.update_occupancies();
   board.generate_moves(moves_list);
 
-  const int c8d7 = Move::encode_move(Move{ c8, d7, b, no_pieces, false, false, false, false });
+  const int c8d7 = Move::encode(Move{ c8, d7, b, no_pieces, false, false, false, false });
   EXPECT_FALSE(has_move(moves_list, c8d7));
 }
 
@@ -689,7 +689,7 @@ TEST_F(board_test_fixture, make_move_capture) {
   board.state.bitboards[p] = (one << d5);
   board.update_occupancies();
 
-  const int move = Move::encode_move(Move{ e4, d5, P, no_pieces, true, false, false, false });
+  const int move = Move::encode(Move{ e4, d5, P, no_pieces, true, false, false, false });
   board.make_move(move, TypeMove::all_moves);
 
   EXPECT_TRUE(get_bit(board.state.bitboards[P], d5));
@@ -704,7 +704,7 @@ TEST_F(board_test_fixture, make_move_capture) {
   board.state.bitboards[P] = (one << e4);
   board.update_occupancies();
 
-  const int black_move = Move::encode_move(Move{ d5, e4, p, no_pieces, true, false, false, false });
+  const int black_move = Move::encode(Move{ d5, e4, p, no_pieces, true, false, false, false });
   board.make_move(black_move, TypeMove::all_moves);
 
   EXPECT_TRUE(get_bit(board.state.bitboards[p], e4));
@@ -722,7 +722,7 @@ TEST_F(board_test_fixture, make_move_en_passant) {
   board.state.en_passant = d6;
   board.update_occupancies();
 
-  const int move = Move::encode_move(Move{ e5, d6, P, no_pieces, true, false, true, false });
+  const int move = Move::encode(Move{ e5, d6, P, no_pieces, true, false, true, false });
   board.make_move(move, TypeMove::all_moves);
 
   EXPECT_TRUE(get_bit(board.state.bitboards[P], d6));
@@ -738,7 +738,7 @@ TEST_F(board_test_fixture, make_move_en_passant) {
   board.state.en_passant = e3;
   board.update_occupancies();
 
-  const int black_move = Move::encode_move(Move{ d4, e3, p, no_pieces, true, false, true, false });
+  const int black_move = Move::encode(Move{ d4, e3, p, no_pieces, true, false, true, false });
   board.make_move(black_move, TypeMove::all_moves);
 
   EXPECT_TRUE(get_bit(board.state.bitboards[p], e3));
@@ -754,7 +754,7 @@ TEST_F(board_test_fixture, make_move_promotion) {
   board.state.bitboards[P] = (one << a7);
   board.update_occupancies();
 
-  const int move = Move::encode_move(Move{ a7, a8, P, Q, false, false, false, false });
+  const int move = Move::encode(Move{ a7, a8, P, Q, false, false, false, false });
   board.make_move(move, TypeMove::all_moves);
 
   EXPECT_FALSE(get_bit(board.state.bitboards[P], a8));
@@ -766,7 +766,7 @@ TEST_F(board_test_fixture, make_move_promotion) {
   board.state.bitboards[p] = (one << a2);
   board.update_occupancies();
 
-  const int black_move = Move::encode_move(Move{ a2, a1, p, q, false, false, false, false });
+  const int black_move = Move::encode(Move{ a2, a1, p, q, false, false, false, false });
   board.make_move(black_move, TypeMove::all_moves);
 
   EXPECT_FALSE(get_bit(board.state.bitboards[p], a1));
@@ -787,7 +787,7 @@ TEST_F(board_test_fixture, generate_captures_only_matches_the_captures_of_all_mo
 
     vector<int> expected;
     for(size_t i{ }; i < all_moves.size(); ++i) {
-      if(Move::get_move_capture(all_moves[i]))
+      if(Move::is_capture(all_moves[i]))
         expected.push_back(all_moves[i]);
     }
 

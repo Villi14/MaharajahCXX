@@ -158,16 +158,23 @@ bool Search::should_return_draw_score() const {
 
 void Search::print_info(std::ostream& out, const int score, const int depth, const int elapsed) const {
   const u64 nodes = nodes_ + engine_.time_control.helper_nodes.load(std::memory_order_relaxed);
-  if(engine_.info_format == InfoFormat::xboard) {
-    const int mate_in = Scores::mate_in_moves(score);
-    const int xboard_score = mate_in > 0 ? 100000 + mate_in : mate_in < 0 ? -100000 + mate_in : score;
-    out << depth << ' ' << xboard_score << ' ' << elapsed / 10 << ' ' << nodes;
-    for(int count{ }; count < pv_length_[0]; ++count)
-      out << ' ' << Board::move_to_string(pv_table_[0][count]);
-    out << '\n' << std::flush;
-    return;
-  }
+  if(engine_.info_format == InfoFormat::xboard)
+    print_xboard_info(out, score, depth, elapsed, nodes);
+  else
+    print_uci_info(out, score, depth, elapsed, nodes);
+}
 
+void Search::print_xboard_info(std::ostream& out, const int score, const int depth, const int elapsed, const u64 nodes) const {
+  const int mate_in = Scores::mate_in_moves(score);
+  const int xboard_score = mate_in > 0 ? 100000 + mate_in : mate_in < 0 ? -100000 + mate_in : score;
+
+  out << depth << ' ' << xboard_score << ' ' << elapsed / 10 << ' ' << nodes;
+  for(int count{ }; count < pv_length_[0]; ++count)
+    out << ' ' << Board::move_to_string(pv_table_[0][count]);
+  out << '\n' << std::flush;
+}
+
+void Search::print_uci_info(std::ostream& out, const int score, const int depth, const int elapsed, const u64 nodes) const {
   if(const int mate_in = Scores::mate_in_moves(score))
     out << "info score mate " << mate_in;
   else
@@ -181,96 +188,99 @@ void Search::print_info(std::ostream& out, const int score, const int depth, con
   out << '\n' << std::flush;
 }
 
+bool Search::AspirationWindow::widen(const int score) {
+  if(score <= alpha && alpha > -infinity)
+    alpha = std::max(score - step, -infinity);
+  else if(score >= beta && beta < infinity)
+    beta = std::min(score + step, +infinity);
+  else
+    return false;
+
+  step *= 2;
+  return true;
+}
+
+void Search::AspirationWindow::center_on(const int score) {
+  step = aspiration_window;
+  alpha = score - step;
+  beta = score + step;
+}
+
+int Search::search_iteration(AspirationWindow& window, const int depth) {
+  while(true) {
+    follow_pv_ = true;
+    const int score = negamax(window.alpha, window.beta, depth);
+    if(stopped() || !window.widen(score))
+      return score;
+  }
+}
+
 SearchResult Search::run(const int depth, std::ostream* info) {
   const auto start = now_ms();
   SearchResult result{ };
   reset();
 
-  int alpha = -infinity;
-  int beta = infinity;
-  int window = aspiration_window;
+  AspirationWindow window;
   const int max_depth = effective_depth(depth);
 
   // iterative deepening; odd helpers start a ply deeper so the threads spread over
   // two depths instead of all searching the same tree
-  for(int current_depth{ 1 + thread_index_ % 2 }; current_depth <= max_depth; ++current_depth) {
+  for(int current_depth{ 1 + thread_index_ % 2 }; current_depth <= max_depth && !stopped(); ++current_depth) {
+    const int score = search_iteration(window, current_depth);
     if(stopped())
       break;
 
-    follow_pv_ = true;
-    const int score = negamax(alpha, beta, current_depth);
-
-    if(stopped())
-      break;
-
-    // Aspiration window failed: re-search the same depth with the failed bound moved
-    // past the fail-soft score by a step that doubles on every retry.
-    if(score <= alpha && alpha > -infinity) {
-      alpha = std::max(score - window, -infinity);
-      window *= 2;
-      --current_depth;
-      continue;
-    }
-    if(score >= beta && beta < infinity) {
-      beta = std::min(score + window, +infinity);
-      window *= 2;
-      --current_depth;
-      continue;
-    }
-
-    window = aspiration_window;
-    alpha = score - window;
-    beta = score + window;
+    window.center_on(score);
     result.score = score;
     result.depth = current_depth;
 
     if(info && pv_length_[0])
       print_info(*info, score, current_depth, static_cast<int>(now_ms() - start));
 
-    if(!helper_ && root_moves_.count > 0)
-      result.best_move = select_skill_move();
+    if(helper_)
+      continue;
+
+    if(root_moves_.count > 0)
+      result.best_move = select_root_move();
 
     // the next iteration would most likely not finish before the hard limit
-    if(!helper_ && engine_.time_control.soft_stoptime && now_ms() >= engine_.time_control.soft_stoptime)
+    if(engine_.time_control.soft_stoptime && now_ms() >= engine_.time_control.soft_stoptime)
       break;
-  }
-
-  // Stopped before the first iteration finished ("stop" right after "go", a time limit
-  // already in the past): a one-ply search still gives a move. It has a limit of its own,
-  // not none: with dozens of men in reach of each other (pawn walls with swarms behind
-  // them) the quiescence search of that one ply ran for hours. Stopped again, it plays
-  // the best of the root moves it finished, or the first legal move; depth stays 0.
-  if(!helper_ && !result.best_move) {
-    TimeControl& time = engine_.time_control;
-    const bool timeset = time.timeset;
-    const auto stoptime = time.stoptime;
-    const bool poll_input = std::exchange(time.poll_input, false);
-    const u64 node_limit = std::exchange(time.node_limit, 0);
-    const auto limit = timeset ? std::max<std::int64_t>(stoptime - time.starttime, fallback_min_ms) : fallback_default_ms;
-    time.timeset = true;
-    time.stoptime = now_ms() + limit;
-    time.stopped = false;
-
-    follow_pv_ = false;
-    const int score = negamax(-infinity, infinity, 1);
-    if(!stopped()) {
-      result.score = score;
-      result.depth = 1;
-    }
-    result.best_move = root_moves_.count > 0 ? select_skill_move() : first_legal_move();
-
-    time.timeset = timeset;
-    time.stoptime = stoptime;
-    time.poll_input = poll_input;
-    time.node_limit = node_limit;
-    time.stopped = true;
   }
 
   if(helper_)
     report_nodes();
+  else if(!result.best_move)
+    search_one_ply(result);
 
   result.nodes = nodes_;
   return result;
+}
+
+void Search::search_one_ply(SearchResult& result) {
+  TimeControl& time = engine_.time_control;
+  const bool timeset = time.timeset;
+  const auto stoptime = time.stoptime;
+  const bool poll_input = std::exchange(time.poll_input, false);
+  const u64 node_limit = std::exchange(time.node_limit, 0);
+  const auto limit = timeset ? std::max<std::int64_t>(stoptime - time.starttime, fallback_min_ms) : fallback_default_ms;
+  time.timeset = true;
+  time.stoptime = now_ms() + limit;
+  time.stopped = false;
+
+  follow_pv_ = false;
+  const int score = negamax(-infinity, infinity, 1);
+  if(!stopped()) {
+    result.score = score;
+    result.depth = 1;
+  }
+  result.best_move = root_moves_.count > 0 ? select_root_move() : first_legal_move();
+
+  time.timeset = timeset;
+  time.stoptime = stoptime;
+  time.poll_input = poll_input;
+  time.node_limit = node_limit;
+  time.stopped = true;
 }
 
 namespace {
@@ -412,28 +422,109 @@ void Search::reward_quiet_cutoff(const int move, const int depth, const std::spa
     update_history(failed_move, -bonus);
 }
 
+bool Search::is_improving(const int static_eval) const {
+  return ply_ >= 2 && static_evals_[ply_ - 2] != no_static_eval && static_eval > static_evals_[ply_ - 2];
+}
+
+bool Search::reverse_futility_cutoff(const Node& node, const int beta) const {
+  const SearchConfig& config = engine_.search_config;
+  if(!node.can_prune || node.depth > config.pruning_depth)
+    return false;
+
+  // an improving position is trusted a ply more
+  const int margin_depth = node.depth - (uses_improving() && node.improving ? 1 : 0);
+  if(node.static_eval - config.reverse_futility_margin_per_depth * margin_depth < beta)
+    return false;
+
+  // Like the null move this assumes that some move keeps the evaluation, so beyond the
+  // last two plies it is skipped where zugzwang is likely (Morphy's mate).
+  return node.depth <= shallow_pruning_depth || !zugzwang_prone();
+}
+
+int Search::late_move_limit(const Node& node) const {
+  const SearchConfig& config = engine_.search_config;
+  const int limit = config.late_move_pruning_base + config.late_move_pruning_scale * node.depth;
+  // a third fewer when the position is not improving
+  return uses_improving() && !node.improving ? limit - limit / 3 : limit;
+}
+
+Search::Pruning Search::move_pruning(const Node& node, const int move, const int moves_searched, const int late_limit, const int alpha) {
+  const SearchConfig& config = engine_.search_config;
+  if(!node.can_prune || node.depth > config.pruning_depth)
+    return Pruning::none;
+
+  // Except for late moves in the last two plies, a node searches one move before it prunes:
+  // pruning every move would leave it without a score, or misreport mate / stalemate.
+  const bool any_searched = moves_searched > 0;
+
+  // a capture that loses this much material is not worth a search this shallow
+  if(Move::is_capture(move)) {
+    const bool losing = any_searched && see_evaluate(board_, move) < -losing_capture_margin_per_depth * node.depth;
+    return losing ? Pruning::unless_check : Pruning::none;
+  }
+
+  if(Move::is_promotion(move))
+    return Pruning::none;
+
+  // futile: a quiet move cannot lift a static evaluation this far below alpha
+  const bool futile = any_searched && node.static_eval + config.futility_margin_per_depth * node.depth <= alpha;
+  const bool late = moves_searched >= late_limit;
+  if(!futile && !late)
+    return Pruning::none;
+
+  if(node.depth <= shallow_pruning_depth)
+    return Pruning::always;
+  return any_searched ? Pruning::unless_check : Pruning::none;
+}
+
+int Search::search_move(const Node& node, const int alpha, const int beta, const int moves_searched, const bool quiet) {
+  const int depth = node.depth - 1;
+
+  // the first move gets the full window
+  if(moves_searched == 0)
+    return -negamax(-beta, -alpha, depth);
+
+  // late move reduction: a late quiet move is first searched shallower, and is done with
+  // if even so it does not beat alpha
+  if(quiet && moves_searched >= full_depth_moves && node.depth >= reduction_limit && !node.in_check) {
+    // one ply more when the position is not improving
+    const int adjustment = uses_improving() && !node.improving ? 1 : 0;
+    const int reduction = late_move_reduction(node.depth, moves_searched, node.pv, adjustment);
+    const int score = -negamax(-alpha - 1, -alpha, depth - reduction);
+    if(score <= alpha)
+      return score;
+  }
+
+  // the null window only asks whether the move beats alpha; the full window is for one
+  // that lands inside it
+  const int score = -negamax(-alpha - 1, -alpha, depth);
+  if(score > alpha && score < beta)
+    return -negamax(-beta, -alpha, depth);
+  return score;
+}
+
 // Fail-soft negamax alpha-beta with principal variation search: the first move gets the
 // full window, later ones a null window that only proves them no better than alpha.
-int Search::negamax(int alpha, int beta, int depth) {
+int Search::negamax(int alpha, const int beta, const int depth) {
   pv_length_[ply_] = ply_;
   if(ply_ == 0)
     root_moves_.count = 0;
 
-  const Colors side = board_.state.side;
-  const u64 own_king = board_.state.bitboards[colored(K, side)];
-
   if(should_return_draw_score())
     return 0;
 
+  TranspositionTable& hash_table = engine_.transposition_table;
+  const u64 hash_key = board_.state.hash_key;
+  const bool root = ply_ == 0;
   const bool pv_node = beta - alpha > 1;
-  const TranspositionTable::Probe hash_entry = engine_.transposition_table.probe(board_.state.hash_key, alpha, beta, depth, ply_);
-  if(ply_ && !pv_node && hash_entry.score != TranspositionTable::no_entry)
+  const TranspositionTable::Probe hash_entry = hash_table.probe(hash_key, alpha, beta, depth, ply_);
+  if(!root && !pv_node && hash_entry.score != TranspositionTable::no_entry)
     return hash_entry.score;
 
   if(nodes_ % communicate_interval == 0 || node_limit_reached())
     communicate();
 
-  const bool in_check = own_king && board_.is_square_attacked(get_ls1b_index(own_king), opponent(side));
+  const bool in_check = board_.in_check();
 
   // In check the search goes on (the check extension below) instead of dropping into
   // quiescence, which would stand pat on a position that may be mate.
@@ -444,55 +535,43 @@ int Search::negamax(int alpha, int beta, int depth) {
     return evaluate();
 
   // the king has been captured
-  if(!own_king)
-    return -mate_value + ply_;
+  if(!board_.state.bitboards[colored(K, board_.state.side)])
+    return mated_score();
 
   ++nodes_;
 
-  // not evaluated in check: nothing below that uses it applies there
-  const int static_eval = in_check ? 0 : evaluate();
-
-  static_evals_[ply_] = in_check ? no_static_eval : static_eval;
-
-  // check extension
-  if(in_check)
-    ++depth;
-
-  const SearchConfig& config = engine_.search_config;
-  // the weaker levels keep the search their strength was measured with
-  const bool full_strength = config.pruning_depth > shallow_pruning_depth;
-  // the side to move stands better than two plies ago: prune and reduce less
-  const bool improving = !in_check && ply_ >= 2 && static_evals_[ply_ - 2] != no_static_eval && static_eval > static_evals_[ply_ - 2];
-  // the pruning below never applies at the root, in PV nodes or in check
-  const bool can_prune = ply_ && !pv_node && !in_check;
+  Node node{ .depth = depth, .pv = pv_node, .in_check = in_check };
+  if(in_check) {
+    // not evaluated: nothing below that uses the evaluation applies in check
+    static_evals_[ply_] = no_static_eval;
+    // check extension
+    ++node.depth;
+  } else {
+    node.static_eval = evaluate();
+    static_evals_[ply_] = node.static_eval;
+    node.improving = is_improving(node.static_eval);
+    node.can_prune = !root && !pv_node;
+  }
 
   // internal iterative reduction: without a stored move the move ordering is poor,
   // so search shallower; the next iteration finds the move in the table
-  if(depth >= 4 && ply_ && !hash_entry.move)
-    --depth;
+  if(node.depth >= 4 && !root && !hash_entry.move)
+    --node.depth;
 
-  // Reverse futility pruning: so far above beta that a shallow search would fail high
-  // too. Like the null move it assumes that some move keeps the evaluation, so beyond
-  // the last two plies it is skipped where zugzwang is likely (Morphy's mate below).
-  if(depth <= config.pruning_depth && can_prune &&
-     static_eval - config.reverse_futility_margin_per_depth * (depth - (full_strength && improving ? 1 : 0)) >= beta &&
-     (depth <= shallow_pruning_depth || !zugzwang_prone()))
-    return static_eval;
+  // so far above beta that a shallow search would fail high too
+  if(reverse_futility_cutoff(node, beta))
+    return node.static_eval;
 
   // null-move pruning: if the position still fails high after passing the turn, a real
   // move would too; tried only where the static evaluation already beats beta
-  if(depth >= 3 && can_prune && static_eval >= beta && !zugzwang_prone()) {
-    const int score = null_move_score(beta, depth);
+  if(node.depth >= 3 && node.can_prune && node.static_eval >= beta && !zugzwang_prone()) {
+    const int score = null_move_score(beta, node.depth);
     if(stopped())
       return 0;
     // an unverified mate from the null move is not returned
     if(score >= beta)
       return score >= mate_score ? beta : score;
   }
-
-  // a third fewer quiet moves when the position is not improving
-  const int late_move_count = config.late_move_pruning_base + config.late_move_pruning_scale * depth;
-  const int late_move_limit = full_strength && !improving ? late_move_count - late_move_count / 3 : late_move_count;
 
   MoveList moves_list;
   board_.generate_moves(moves_list);
@@ -502,6 +581,7 @@ int Search::negamax(int alpha, int beta, int depth) {
 
   sort_moves(moves_list, hash_entry.move, true);
 
+  const int late_limit = late_move_limit(node);
   HashFlag hash_flag = HashFlag::alpha;
   int best_move{ };
   int best_score{ -infinity };
@@ -512,61 +592,24 @@ int Search::negamax(int alpha, int beta, int depth) {
   int quiet_count{ };
 
   for(const int move : moves_list) {
-    const bool capture = Move::get_move_capture(move);
-    const bool is_quiet_move = !capture && !Move::is_promotion(move);
-    const bool low_depth = depth <= config.pruning_depth && can_prune;
-    const bool prunable = low_depth && is_quiet_move;
+    const bool capture = Move::is_capture(move);
+    const bool quiet = !capture && !Move::is_promotion(move);
 
-    // Futility pruning: a quiet move cannot lift a static evaluation this far below
-    // alpha. Late move pruning: past this many moves, quiet ones are not searched at all.
-    const bool futile = prunable && static_eval + config.futility_margin_per_depth * depth <= alpha;
-    const bool late = prunable && moves_searched >= late_move_limit;
-    const bool shallow = depth <= shallow_pruning_depth;
-
-    // Futility only after a move has been searched: pruning every move would leave the
-    // node without a score, or fall through to the no-legal-moves branch and misreport
-    // mate/stalemate.
-    if(shallow && ((futile && moves_searched > 0) || late))
+    const Pruning pruning = move_pruning(node, move, moves_searched, late_limit, alpha);
+    if(pruning == Pruning::always)
       continue;
-
-    // a capture that loses this much material is not worth a search this shallow
-    const bool losing = low_depth && capture && moves_searched > 0 && see_evaluate(board_, move) < -losing_capture_margin_per_depth * depth;
 
     if(!make_move(move))
       continue;
 
     ++legal_moves;
 
-    // A losing capture, and deeper than the last two plies a futile or late quiet move,
-    // is dropped only now that it is known not to give check: there the next iteration
-    // would not find a pruned mate, it would stay hidden for several.
-    if((losing || (!shallow && moves_searched > 0 && (futile || late))) && !board_.in_check()) {
+    if(pruning == Pruning::unless_check && !board_.in_check()) {
       unmake_move();
       continue;
     }
 
-    int score;
-    if(moves_searched == 0) {
-      score = -negamax(-beta, -alpha, depth - 1);
-    } else {
-      // late move reduction: a late quiet move is first searched shallower; one that
-      // is not reduced goes straight to the full-depth search below
-      // one ply more when the position is not improving
-      const int reduction_adjustment = full_strength && !improving ? 1 : 0;
-      if(moves_searched >= full_depth_moves && depth >= reduction_limit && !in_check && is_quiet_move)
-        score = -negamax(-alpha - 1, -alpha, depth - 1 - late_move_reduction(depth, moves_searched, pv_node, reduction_adjustment));
-      else
-        score = alpha + 1;
-
-      // a move that beats alpha in the null window is searched again, with the full
-      // window if it lands inside it
-      if(score > alpha) {
-        score = -negamax(-alpha - 1, -alpha, depth - 1);
-
-        if(score > alpha && score < beta)
-          score = -negamax(-beta, -alpha, depth - 1);
-      }
-    }
+    const int score = search_move(node, alpha, beta, moves_searched, quiet);
 
     unmake_move();
 
@@ -575,7 +618,7 @@ int Search::negamax(int alpha, int beta, int depth) {
 
     // fail-soft scores below alpha are bounds; keep them at alpha so the weak skill
     // levels choose among the same near-best moves as before
-    if(ply_ == 0)
+    if(root)
       root_moves_.add(move, std::max(score, alpha));
 
     ++moves_searched;
@@ -590,10 +633,10 @@ int Search::negamax(int alpha, int beta, int depth) {
 
       // fail-soft beta cutoff
       if(score >= beta) {
-        engine_.transposition_table.write(board_.state.hash_key, score, depth, HashFlag::beta, ply_, move);
+        hash_table.write(hash_key, score, node.depth, HashFlag::beta, ply_, move);
 
         if(!capture)
-          reward_quiet_cutoff(move, depth, std::span(quiet_moves).first(static_cast<std::size_t>(quiet_count)));
+          reward_quiet_cutoff(move, node.depth, std::span(quiet_moves).first(static_cast<std::size_t>(quiet_count)));
 
         return score;
       }
@@ -605,10 +648,10 @@ int Search::negamax(int alpha, int beta, int depth) {
 
   // no legal moves: mate or stalemate
   if(legal_moves == 0)
-    return in_check ? -mate_value + ply_ : 0;
+    return in_check ? mated_score() : 0;
 
   // exact score, or an upper bound at or below alpha when the node fails low
-  engine_.transposition_table.write(board_.state.hash_key, best_score, depth, hash_flag, ply_, best_move);
+  hash_table.write(hash_key, best_score, node.depth, hash_flag, ply_, best_move);
   return best_score;
 }
 
@@ -673,14 +716,27 @@ int Search::quiescence(int alpha, int beta) {
 // History with gravity: an entry moves towards +-history_limit by a step that shrinks
 // as it gets closer, so it stays bounded and below the killer move scores.
 void Search::update_history(const int move, const int bonus) {
-  int& entry = history_moves_[Move::get_move_piece(move)][Move::get_move_target(move)];
+  int& entry = history_moves_[Move::piece_of(move)][Move::target_of(move)];
   entry += bonus - entry * std::abs(bonus) / history_limit;
+}
+
+int Search::score_capture(const int move, const int promotion_bonus, const bool see_order) {
+  // en passant victims are not on the target square; they count as pawns
+  const Pieces victim = board_.state.piece_on(Move::target_of(move), opponent(board_.state.side));
+  const Pieces attacker = Move::piece_of(move);
+  const int order = mvv_lva[attacker][victim == no_pieces ? P : victim] + promotion_bonus;
+
+  // only a more valuable piece taking a less valuable one can lose material
+  const bool may_lose = victim != no_pieces && Evaluation::piece_value[attacker] > Evaluation::piece_value[victim];
+  if(see_order && may_lose && !promotion_bonus && see_evaluate(board_, move) < 0)
+    return MoveOrder::losing_capture + order;
+  return MoveOrder::capture + order;
 }
 
 int Search::score_move(const int move, const int hash_move, const bool see_order) {
   int promotion_bonus{ };
   if(Move::is_promotion(move))
-    promotion_bonus = MoveOrder::promotion_bonus + Evaluation::piece_value[Move::get_move_promoted(move)];
+    promotion_bonus = MoveOrder::promotion_bonus + Evaluation::piece_value[Move::promoted_of(move)];
 
   // checked before the hash move, though it scores below it; only the first match counts
   if(score_pv_ && pv_table_[0][ply_] == move) {
@@ -691,17 +747,8 @@ int Search::score_move(const int move, const int hash_move, const bool see_order
   if(move == hash_move)
     return MoveOrder::hash_move;
 
-  if(Move::get_move_capture(move)) {
-    // en passant victims are not on the target square; they count as pawns
-    const Pieces victim = board_.state.piece_on(Move::get_move_target(move), opponent(board_.state.side));
-    const int piece = Move::get_move_piece(move);
-    const int order = mvv_lva[piece][victim == no_pieces ? P : victim] + promotion_bonus;
-    // only a more valuable piece taking a less valuable one can lose material
-    const bool may_lose = victim != no_pieces && Evaluation::piece_value[piece] > Evaluation::piece_value[victim];
-    if(see_order && may_lose && !promotion_bonus && see_evaluate(board_, move) < 0)
-      return MoveOrder::losing_capture + order;
-    return MoveOrder::capture + order;
-  }
+  if(Move::is_capture(move))
+    return score_capture(move, promotion_bonus, see_order);
 
   if(promotion_bonus > 0)
     return MoveOrder::quiet_promotion + promotion_bonus;
@@ -709,7 +756,7 @@ int Search::score_move(const int move, const int hash_move, const bool see_order
     return MoveOrder::first_killer;
   if(killer_moves_[1][ply_] == move)
     return MoveOrder::second_killer;
-  return history_moves_[Move::get_move_piece(move)][Move::get_move_target(move)];
+  return history_moves_[Move::piece_of(move)][Move::target_of(move)];
 }
 
 void Search::sort_moves(MoveList& moves_list, const int hash_move, const bool see_order) {
@@ -810,10 +857,7 @@ int Search::first_legal_move() {
   return 0;
 }
 
-// Picks the root move to play: the best one at full strength. Weaker skill levels avoid
-// repeating a position and, early in the game, may play a random near-best move that
-// survives a tactical check.
-int Search::select_skill_move() {
+int Search::select_root_move() {
   if(root_moves_.count == 0)
     return 0;
 
@@ -827,42 +871,42 @@ int Search::select_skill_move() {
     return root_moves_.moves[0];
 
   const int best_move = select_non_repeating_root_move(root_moves_.moves[0]);
+  const bool in_opening = board_.repetition_index < config.opening_variety_plies;
+  return in_opening ? select_varied_root_move(best_move) : best_move;
+}
 
-  if(board_.repetition_index >= config.opening_variety_plies)
-    return best_move;
+int Search::select_varied_root_move(const int best_move) {
+  const SearchConfig& config = engine_.search_config;
 
   // the moves scoring within the margin of the best one, among the first candidates
   const int candidate_limit = std::min(config.weak_move_candidates, root_moves_.count);
-  const int best_score = root_moves_.scores[0];
-  int eligible_count{ 1 };
-  while(eligible_count < candidate_limit && root_moves_.scores[eligible_count] >= best_score - config.weak_move_margin_cp)
-    ++eligible_count;
+  const int lowest_score = root_moves_.scores[0] - config.weak_move_margin_cp;
+  int near_best_count{ 1 };
+  while(near_best_count < candidate_limit && root_moves_.scores[near_best_count] >= lowest_score)
+    ++near_best_count;
 
-  if(eligible_count <= 1)
+  if(near_best_count == 1)
     return best_move;
-
-  std::array<int, Limits::max_moves> candidate_moves;
-  int candidate_count{ 1 };
-  candidate_moves[0] = best_move;
-
-  const int best_verified_score = verify_root_candidate_score(best_move);
 
   // of those, the ones that hold up in a fresh search
-  for(int index{ 1 }; index < eligible_count; ++index) {
-    const int candidate_move = root_moves_.moves[index];
-    if(verify_root_candidate_score(candidate_move) >= best_verified_score - config.tactical_margin)
-      candidate_moves[candidate_count++] = candidate_move;
+  std::array<int, Limits::max_moves> candidates;
+  int candidate_count{ 1 };
+  candidates[0] = best_move;
+
+  const int lowest_verified_score = verify_root_candidate_score(best_move) - config.tactical_margin;
+  for(int index{ 1 }; index < near_best_count; ++index) {
+    const int move = root_moves_.moves[index];
+    if(verify_root_candidate_score(move) >= lowest_verified_score)
+      candidates[candidate_count++] = move;
   }
 
-  if(candidate_count <= 1)
+  if(candidate_count == 1)
     return best_move;
 
-  // the best move is weighted by the skill level
-  const unsigned int roll = engine_.random.next_u32();
-  const int best_move_bias = config.skill_level + 1;
-  const int choice_pool = candidate_count + best_move_bias - 1;
-  const int weighted_index = static_cast<int>(roll % static_cast<unsigned int>(choice_pool));
-  return candidate_moves[weighted_index < candidate_count ? weighted_index : 0];
+  // every other candidate has one ticket in the draw, the best move skill_level + 1
+  const auto tickets = static_cast<unsigned int>(candidate_count + config.skill_level);
+  const int drawn = static_cast<int>(engine_.random.next_u32() % tickets);
+  return drawn < candidate_count ? candidates[drawn] : best_move;
 }
 
 } // namespace maharajah
