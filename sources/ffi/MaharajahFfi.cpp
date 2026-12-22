@@ -5,6 +5,7 @@
 #include "../../headers/ffi/maharajah_ffi.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -29,6 +30,24 @@ int copy_out_string(const std::string& value, char* out, const int out_len) {
 
   std::memcpy(out, value.c_str(), value.size() + 1);
   return 1;
+}
+
+// `text` as the inside of a JSON string: a Windows path has backslashes
+std::string json_escaped(const std::string& text) {
+  std::string out;
+  for(const char ch : text) {
+    if(ch == '"' || ch == '\\') {
+      out += '\\';
+      out += ch;
+    } else if(static_cast<unsigned char>(ch) < 0x20) {
+      std::array<char, 7> code{ };
+      std::snprintf(code.data(), code.size(), "\\u%04x", static_cast<unsigned>(static_cast<unsigned char>(ch)));
+      out += code.data();
+    } else {
+      out += ch;
+    }
+  }
+  return out;
 }
 
 int copy_out_move(const int move, char* out_move, const int out_len) {
@@ -298,8 +317,8 @@ FFI_PLUGIN_EXPORT int mah_get_nnue_info(char* out_info, const int out_len) {
                                     requested ? "nnue" : "classic",
                                     nnue_active(live) ? "nnue" : "classic",
                                     eval_status_string(live),
-                                    live.nnue.weights_version().c_str(),
-                                    live.nnue.loaded_path().c_str(),
+                                    json_escaped(live.nnue.weights_version()).c_str(),
+                                    json_escaped(live.nnue.loaded_path()).c_str(),
                                     weights_loaded ? 1 : 0,
                                     Nnue::backend_ready() ? 1 : 0,
                                     requested && !weights_loaded ? 1 : 0,

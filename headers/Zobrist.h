@@ -6,7 +6,8 @@
 namespace maharajah {
 
 // xorshift32 generator. Hash keys and the skill-level move choice both draw from
-// it, in the same order as MaharajahC, so both engines hash positions identically.
+// it, in the same order as MaharajahC, so the keys
+// of pieces, castling, en passant and side are the same in both engines.
 struct Random {
   static constexpr unsigned int seed{ 1804289383 };
 
@@ -38,10 +39,16 @@ struct ZobristKeys {
   std::array<u64, BoardGeometry::squares> en_passant{ };
   std::array<u64, 16> castle{ };
   u64 side{ };
+  // pawns that may still double-step (after the keys above, which stay MaharajahC's)
+  std::array<u64, BoardGeometry::squares> pawn_unmoved{ };
 
   [[nodiscard]] static const ZobristKeys& get();
 };
 
+// The en passant part of the hash key: 0 unless a pawn of the side to move attacks the en
+// passant square. Without one the position is the same as without the square, and has to
+// count as its repetition.
+[[nodiscard]] u64 en_passant_key(const BoardState& state);
 [[nodiscard]] u64 generate_hash_key(const BoardState& state);
 
 } // namespace maharajah

@@ -103,6 +103,21 @@ optional<VariantField> parse_variant_field(const string_view field) {
   return parsed;
 }
 
+// the side that just moved has a pawn behind the en passant square, and both that square
+// and the one the pawn came from are empty (an army's pawns may start on any rank)
+bool en_passant_possible(const BoardState& state) {
+  const Colors mover = opponent(state.side);
+  const Squares passed = to_square(state.en_passant);
+  const Squares pawn = square_behind(passed, state.side);
+  const Squares start = square_behind(passed, mover);
+  if(pawn == no_square || start == no_square)
+    return false;
+  u64 occupied{ };
+  for(const u64 bitboard : state.bitboards)
+    occupied |= bitboard;
+  return get_bit(state.bitboards[colored(P, mover)], pawn) && !get_bit(occupied, passed) && !get_bit(occupied, start);
+}
+
 } // namespace
 
 CastlingPath CastlingSetup::path(const Squares king_from, const Squares rook_from) {
@@ -254,6 +269,11 @@ bool Board::make_move(const int move, const TypeMove type_move) {
   const Colors side = state.side;
   const Colors enemy = opponent(side);
 
+  // the old en passant square leaves the key while the pawns still stand as they did
+  state.hash_key ^= en_passant_key(state);
+  state.en_passant = no_square;
+  const u64 unmoved_before = state.pawn_unmoved;
+
   // halfmove clock: reset on pawn move or capture
   if(piece == P || piece == p || capture || en_passant)
     state.halfmove = 0;
@@ -328,16 +348,12 @@ bool Board::make_move(const int move, const TypeMove type_move) {
     state.hash_key ^= keys.piece[captured_pawn][captured_square];
   }
 
-  // reset enpassant square
-  if(state.en_passant != no_square)
-    state.hash_key ^= keys.en_passant[state.en_passant];
-  state.en_passant = no_square;
+  for(u64 changed = unmoved_before ^ state.pawn_unmoved; changed;)
+    state.hash_key ^= keys.pawn_unmoved[pop_ls1b(changed)];
 
   // handle double pawn push
-  if(double_push) {
+  if(double_push)
     state.en_passant = square_behind(target_square, side);
-    state.hash_key ^= keys.en_passant[state.en_passant];
-  }
 
   // update castling rights
   state.hash_key ^= keys.castle[state.castle];
@@ -350,6 +366,7 @@ bool Board::make_move(const int move, const TypeMove type_move) {
   // change side
   state.side = enemy;
   state.hash_key ^= keys.side;
+  state.hash_key ^= en_passant_key(state);
 
   // make sure that the mover's king has not been exposed into a check
   // (a position without that king cannot be in check)
@@ -380,8 +397,7 @@ void Board::make_null_move() {
   push_state();
 
   const ZobristKeys& keys = ZobristKeys::get();
-  if(state.en_passant != no_square)
-    state.hash_key ^= keys.en_passant[state.en_passant];
+  state.hash_key ^= en_passant_key(state);
   state.en_passant = no_square;
   state.side = opponent(state.side);
   state.hash_key ^= keys.side;
@@ -582,6 +598,10 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
     parsed.en_passant = parse_square(en_passant_field);
     if(parsed.en_passant == no_square)
       return unexpected("invalid fen: en passant square");
+    // like a castling right without its rook, a square no pawn can have just passed over is
+    // dropped: capturing there would take a piece of its own side or nothing at all
+    if(!en_passant_possible(parsed))
+      parsed.en_passant = no_square;
   }
 
   if(!halfmove_field.empty())

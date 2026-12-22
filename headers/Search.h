@@ -116,6 +116,8 @@ class Search {
 
   void reset();
   void communicate();
+  // "go nodes": the main thread checks it at every node, so the limit is kept closely
+  [[nodiscard]] bool node_limit_reached() const;
   // adds the nodes searched since the last report to the engine's helper_nodes
   void report_nodes();
   [[nodiscard]] bool stopped() const {

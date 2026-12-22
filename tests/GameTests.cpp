@@ -274,10 +274,10 @@ TEST_F(game_test_fixture, parse_fen_rejects_malformed_fens_and_keeps_the_board) 
 }
 
 TEST_F(game_test_fixture, parse_fen_reads_all_state_fields) {
-  ASSERT_TRUE(game.parse_fen("rnbqkb1r/pp1p1pPp/8/2p1pP2/1P1P4/3P3P/P1P1P3/RNBQKBNR b Kq e6 12 30"));
+  ASSERT_TRUE(game.parse_fen("rnbqkb1r/pp1p1pPp/8/2p1pP2/1P1P4/3P3P/P1P1P3/RNBQKBNR b Kq b3 12 30"));
   const auto& state = GameTestAccess::board(game).state;
   EXPECT_EQ(state.side, black);
   EXPECT_EQ(state.castle, wk | bq);
-  EXPECT_EQ(state.en_passant, e6);
+  EXPECT_EQ(state.en_passant, b3);
   EXPECT_EQ(state.halfmove, 12);
 }

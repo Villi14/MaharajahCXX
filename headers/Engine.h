@@ -7,17 +7,20 @@
 #include "Zobrist.h"
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 
 namespace maharajah {
 
 struct TimeControl {
   bool timeset{ };
-  int starttime{ };
+  std::int64_t starttime{ };
   // hard limit: the search stops even inside an iteration
-  int stoptime{ };
+  std::int64_t stoptime{ };
   // soft limit (clock mode, 0 = none): no new iteration starts after it
-  int soft_stoptime{ };
+  std::int64_t soft_stoptime{ };
+  // nodes of all threads together after which the search stops ("go nodes", 0 = none)
+  u64 node_limit{ };
   // set by the main search thread (time up, "stop") and read by every search thread
   std::atomic<bool> stopped{ };
   // nodes searched so far by helper threads, for the main thread's "info" lines
@@ -33,6 +36,7 @@ struct TimeControl {
     starttime = 0;
     stoptime = 0;
     soft_stoptime = 0;
+    node_limit = 0;
     stopped = false;
     quit = false;
     poll_input = false;

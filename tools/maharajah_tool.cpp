@@ -285,7 +285,7 @@ int run_bench_command() {
   std::printf("bench suite positions=%zu difficulty=5 mode=classic\n", positions.size());
 
   for(const BenchPosition& position : positions) {
-    const int start_ms = now_ms();
+    const auto start_ms = now_ms();
 
     if(!mah_set_position_fen(position.fen.data())) {
       std::fprintf(stderr, "maharajah_tool: bench could not set FEN for %s.\n", position.name);
@@ -300,7 +300,7 @@ int run_bench_command() {
       return 1;
     }
 
-    const int elapsed_ms = now_ms() - start_ms;
+    const int elapsed_ms = static_cast<int>(now_ms() - start_ms);
     const unsigned long long nodes = ffi::last_search_nodes();
     total_nodes += nodes;
     total_time_ms += elapsed_ms;

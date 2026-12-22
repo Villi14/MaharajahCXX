@@ -86,6 +86,25 @@ int go_argument(const string_view command, const string_view name, const int fal
   return to_int(command.substr(position + name.size()));
 }
 
+// N of "go nodes N", at least 1; 0 when absent
+u64 go_nodes(const string_view command) {
+  constexpr string_view name{ "nodes" };
+  const auto position = command.find(name);
+  if(position == string_view::npos)
+    return 0;
+  string_view text = command.substr(position + name.size());
+  text.remove_prefix(min(text.find_first_not_of(' '), text.size()));
+  u64 value{ };
+  from_chars(text.data(), text.data() + text.size(), value);
+  return max<u64>(value, 1);
+}
+
+// option names are compared without regard to case, as UCI asks
+bool same_name(const string_view left, const string_view right) {
+  const auto lower = [](const char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; };
+  return ranges::equal(left, right, { }, lower, lower);
+}
+
 // `input` is the command `token`, alone or followed by arguments ("go" but not "gox")
 bool is_token(const string_view input, const string_view token) {
   return input.starts_with(token) && (input.size() == token.size() || input[token.size()] == ' ' || input[token.size()] == '\n');
@@ -307,7 +326,7 @@ void Game::search_position(const int depth, const bool wait_for_stop) {
   cout << "bestmove " << (result.best_move ? Board::move_to_string(result.best_move) : "(none)") << '\n' << flush;
 }
 
-// parse UCI "go" command, e.g. "go depth 8", "go movetime 1000", "go wtime 60000 btime 60000 winc 1000"
+// parse UCI "go" command, e.g. "go depth 8", "go nodes 100000", "go movetime 1000", "go wtime 60000 btime 60000 winc 1000"
 void Game::parse_go(const string_view command) {
   // "go perft N": legal move paths to depth N, per root move as in Stockfish
   if(command.find("perft") != string_view::npos) {
@@ -324,7 +343,8 @@ void Game::parse_go(const string_view command) {
   int depth = go_argument(command, "depth", -1);
   const bool is_infinite = command.find("infinite") != string_view::npos;
 
-  set_time_limits(clock_time, increment, moves_to_go, movetime, depth);
+  set_time_limits(clock_time, increment, moves_to_go, movetime);
+  engine_.time_control.node_limit = go_nodes(command);
 
   // no depth limit: search until the time runs out or "stop" arrives
   if(depth == -1)
@@ -336,7 +356,7 @@ void Game::parse_go(const string_view command) {
   search_position(depth, is_infinite);
 }
 
-void Game::set_time_limits(const int clock_time, const int increment, int moves_to_go, const int movetime, const int depth) {
+void Game::set_time_limits(const int clock_time, const int increment, int moves_to_go, const int movetime) {
   TimeControl& time = engine_.time_control;
   time.reset();
   int uci_time = clock_time;
@@ -360,24 +380,18 @@ void Game::set_time_limits(const int clock_time, const int increment, int moves_
 
     time.stoptime = time.starttime + uci_time + increment;
 
-    if(uci_time < 1500 && increment && depth == Limits::max_ply) {
-      // with a tiny increment the lag margin could place stoptime in the past
-      // and abort the search before depth 1 completes
-      time.stoptime = time.starttime + max(increment - 50, 5);
-    }
-
     // On a clock the share of the remaining time above is a target: no iteration
     // starts after 60 % of it, and one already running may go on to 2.5 times it,
     // but not past 40 % of the time left.
     if(movetime == -1 && clock_time > 0) {
-      const int target = time.stoptime - time.starttime;
+      const int target = static_cast<int>(time.stoptime - time.starttime);
       time.soft_stoptime = time.starttime + target * 3 / 5;
       time.stoptime = time.starttime + max(target, min(target * 5 / 2, clock_time * 2 / 5));
 
       // Never past the clock itself. With "movestogo 1" (the last move of a 40/15 period)
       // the share above is the whole clock, and the increment is added only after the
       // move: keep a reserve for the GUI's lag and the move's own overhead.
-      const int latest = time.starttime + max(clock_time - 50 - clock_time / 20, clock_time / 2);
+      const auto latest = time.starttime + max(clock_time - 50 - clock_time / 20, clock_time / 2);
       time.stoptime = min(time.stoptime, latest);
       time.soft_stoptime = min(time.soft_stoptime, time.stoptime);
     }
@@ -499,13 +513,13 @@ void Game::uci_loop() {
 }
 
 bool Game::set_option(const string_view name, const string_view value) {
-  if(name == "Hash") {
+  if(same_name(name, "Hash")) {
     engine_.transposition_table.resize(clamp(to_int(value), min_hash_mb, max_hash_mb));
-  } else if(name == "Skill Level") {
+  } else if(same_name(name, "Skill Level")) {
     engine_.search_config = SearchConfig::for_skill(to_int(value));
-  } else if(name == "Threads") {
+  } else if(same_name(name, "Threads")) {
     engine_.threads = clamp(to_int(value), Engine::min_threads, Engine::max_threads);
-  } else if(name == "EvalFile") {
+  } else if(same_name(name, "EvalFile")) {
     // a network file replaces the built-in network, "<empty>" restores it; a file that
     // cannot be loaded leaves the classic evaluation
     const string path{ value };
@@ -517,14 +531,14 @@ bool Game::set_option(const string_view name, const string_view value) {
       else
         cout << "info string cannot load the network " << path << "\n" << flush;
     }
-  } else if(name == "UseNNUE") {
+  } else if(same_name(name, "UseNNUE")) {
     // "false" (xboard: "0") switches to the classic evaluation
     engine_.eval_config.eval_mode = value == "false" || value == "0" ? EvalMode::classic : EvalMode::nnue;
-  } else if(name == "UCI_Chess960") {
+  } else if(same_name(name, "UCI_Chess960")) {
     // castling written as the king onto its rook also for the orthodox squares; the
     // castling field is read in either form whatever this says
     Board::chess960_notation = value == "true" || value == "1";
-  } else if(name == "Seed") {
+  } else if(same_name(name, "Seed")) {
     // a nonzero seed makes the weaker skill levels repeat the same games; 0 keeps the
     // system-random seed the engine started with
     if(const unsigned long seed = strtoul(string{ value }.c_str(), nullptr, 10))

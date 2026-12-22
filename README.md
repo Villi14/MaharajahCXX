@@ -181,7 +181,7 @@ file; `<empty>` restores the built-in network), `UseNNUE` (`false` for the class
 evaluation), `Seed` (0 = default: the random stream behind the weaker skill levels is
 seeded from the system, so a fresh engine varies its games; a nonzero value repeats them) and
 `UCI_Chess960` (castling written as the king onto its own rook, `e1h1`, also from the orthodox
-squares; any other castling is written so anyway, and both forms are read). `go` accepts `depth`, `movetime`,
+squares; any other castling is written so anyway, and both forms are read). `go` accepts `depth`, `nodes`, `movetime`,
 `wtime`/`btime`/`winc`/`binc`/`movestogo` and `infinite`; a running search stops on `stop`,
 answers `isready` without stopping, and keeps any other command until it is over. After
 `go infinite` the move is held back until `stop`. The `info` lines carry `nps` and `hashfull`.

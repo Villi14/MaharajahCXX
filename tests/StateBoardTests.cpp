@@ -39,6 +39,9 @@ TEST(board_state_test, same_position_ignores_the_clocks_but_not_the_rights) {
   other.en_passant = e3;
   EXPECT_FALSE(state.same_position(other));
   other = state;
+  other.pawn_unmoved = one << e3;
+  EXPECT_FALSE(state.same_position(other));
+  other = state;
   other.side = black;
   EXPECT_FALSE(state.same_position(other));
 }

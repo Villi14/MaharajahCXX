@@ -37,7 +37,7 @@ struct BoardState {
 
   // Same position for repetition purposes (ignores the halfmove clock).
   [[nodiscard]] bool same_position(const BoardState& other) const {
-    return side == other.side && castle == other.castle && en_passant == other.en_passant && bitboards == other.bitboards;
+    return side == other.side && castle == other.castle && en_passant == other.en_passant && pawn_unmoved == other.pawn_unmoved && bitboards == other.bitboards;
   }
 
   // the pawns standing on their side's home rank (rank 2 / rank 7)

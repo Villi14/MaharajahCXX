@@ -664,3 +664,27 @@ TEST_F(protocol_test, xboard_plays_a_game_as_akhara_drives_it) {
   EXPECT_GT(line_index(out, "pong 2"), line_index(out, "move "));
   EXPECT_EQ(xboard().moves, (vector<string>{ "e2e3", "e7e5", move }));
 }
+
+TEST_F(protocol_test, uci_go_nodes_stops_at_the_limit) {
+  const string out = run(game, "position startpos\ngo nodes 5000\nquit\n");
+  EXPECT_NE(out.find("bestmove "), string::npos) << out;
+  EXPECT_EQ(out.find("bestmove (none)"), string::npos) << out;
+  EXPECT_EQ(GameTestAccess::engine(game).time_control.node_limit, 5000u);
+
+  GameTestAccess::engine(game).time_control.poll_input = false;
+  GameTestAccess::engine(game).transposition_table.clear();
+  const SearchResult result = run_search(GameTestAccess::engine(game), Limits::max_ply);
+  EXPECT_GE(result.nodes, 5000u);
+  EXPECT_LE(result.nodes, 5100u);
+
+  // too few for the first iteration: still a move
+  const string tiny = run(game, "position startpos\ngo nodes 1\nquit\n");
+  EXPECT_NE(tiny.find("bestmove "), string::npos) << tiny;
+  EXPECT_EQ(tiny.find("bestmove (none)"), string::npos) << tiny;
+}
+
+TEST_F(protocol_test, uci_option_names_ignore_case) {
+  (void)run(game, "setoption name skill level value 3\nsetoption name THREADS value 2\nquit\n");
+  EXPECT_EQ(GameTestAccess::engine(game).search_config.skill_level, 3);
+  EXPECT_EQ(GameTestAccess::engine(game).threads, 2);
+}

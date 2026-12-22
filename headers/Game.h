@@ -73,13 +73,13 @@ struct Game {
     int clock_ms{ -1 };
   };
 
-  // Sets an option by its UCI name (also xboard's "option NAME=VALUE"); false when the
-  // name is unknown.
+  // Sets an option by its UCI name in any case (also xboard's "option NAME=VALUE");
+  // false when the name is unknown.
   bool set_option(std::string_view name, std::string_view value);
   // Resets the time control and sets the limits of the next search: the clock (-1 =
-  // none), the increment, the moves until the next time control, a fixed time per move
-  // (-1 = none) and the depth asked for (-1 = none).
-  void set_time_limits(int clock_time, int increment, int moves_to_go, int movetime, int depth);
+  // none), the increment, the moves until the next time control and a fixed time per
+  // move (-1 = none).
+  void set_time_limits(int clock_time, int increment, int moves_to_go, int movetime);
 
   // one xboard command; false on "quit"
   bool xboard_command(std::string_view command);

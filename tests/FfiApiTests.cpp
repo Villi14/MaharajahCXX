@@ -419,3 +419,10 @@ TEST_F(ffi_api_test_fixture, set_threads_searches_with_helper_threads) {
   ASSERT_TRUE(mah_set_position_startpos());
   EXPECT_NE(timed_best_move(100), "");
 }
+
+TEST_F(ffi_api_test_fixture, nnue_info_escapes_the_path) {
+  // the version name and the path are escaped alike; the name can be given with the bytes
+  const vector<unsigned char> bytes = random_network_bytes(3);
+  ASSERT_TRUE(mah_load_weights_from_bytes(bytes.data(), static_cast<int>(bytes.size()), "C:\\Users\\\"net\""));
+  EXPECT_TRUE(contains(nnue_info(), "\"weightsVersion\":\"C:\\\\Users\\\\\\\"net\\\"\"")) << nnue_info();
+}

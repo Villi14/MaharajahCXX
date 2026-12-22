@@ -797,3 +797,25 @@ TEST_F(board_test_fixture, generate_captures_only_matches_the_captures_of_all_mo
     EXPECT_FALSE(expected.empty()) << fen;
   }
 }
+
+TEST_F(board_test_fixture, parse_fen_drops_an_impossible_en_passant_square) {
+  // own knight on the square, no pawn behind it, the start square not empty, the edge
+  for(const char* fen : { "4k3/8/8/8/4N3/3P4/8/4K3 w - e4 0 1", "4k3/8/8/3P4/8/8/8/4K3 w - e6 0 1", "4k3/4p3/8/3Pp3/8/8/8/4K3 w - e6 0 1",
+                          "4k3/8/8/8/8/8/8/4K3 w - e8 0 1", "4k3/8/8/8/8/8/8/4K3 w - e1 0 1" }) {
+    ASSERT_TRUE(board.parse_fen(fen)) << fen;
+    EXPECT_EQ(board.state.en_passant, no_square) << fen;
+  }
+  ASSERT_TRUE(board.parse_fen("4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1"));
+  EXPECT_EQ(board.state.en_passant, e6);
+}
+
+TEST_F(board_test_fixture, hash_key_counts_en_passant_only_when_a_pawn_can_take) {
+  const auto key = [this](const char* fen) {
+    EXPECT_TRUE(board.parse_fen(fen)) << fen;
+    return board.state.hash_key;
+  };
+  EXPECT_EQ(key("4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1"), key("4k3/8/8/8/4P3/8/8/4K3 b - - 0 1"));
+  EXPECT_NE(key("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1"), key("4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1"));
+  // a pawn that may still double-step makes another position
+  EXPECT_NE(key("4k3/8/8/8/8/D7/P7/4K3 w - - 0 1 QRBNqrbn"), key("4k3/8/8/8/8/P7/P7/4K3 w - - 0 1 QRBNqrbn"));
+}

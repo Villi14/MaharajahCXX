@@ -8,7 +8,7 @@ using namespace std;
 
 namespace maharajah {
 
-int Perft::get_time_ms() {
+std::int64_t Perft::get_time_ms() {
   return now_ms();
 }
 

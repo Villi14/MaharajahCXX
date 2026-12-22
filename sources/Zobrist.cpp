@@ -20,10 +20,21 @@ const ZobristKeys& ZobristKeys::get() {
       key = random.next_u64();
 
     generated.side = random.next_u64();
+
+    for(auto& key : generated.pawn_unmoved)
+      key = random.next_u64();
     return generated;
   }();
 
   return keys;
+}
+
+u64 en_passant_key(const BoardState& state) {
+  if(state.en_passant == no_square)
+    return 0;
+  // the squares a pawn of the other side would attack from there
+  const u64 capturers = attack_tables.pawn[opponent(state.side)][state.en_passant] & state.bitboards[colored(P, state.side)];
+  return capturers ? ZobristKeys::get().en_passant[state.en_passant] : 0;
 }
 
 u64 generate_hash_key(const BoardState& state) {
@@ -36,8 +47,10 @@ u64 generate_hash_key(const BoardState& state) {
       final_key ^= keys.piece[piece][pop_ls1b(bitboard)];
   }
 
-  if(state.en_passant != no_square)
-    final_key ^= keys.en_passant[state.en_passant];
+  final_key ^= en_passant_key(state);
+
+  for(u64 unmoved = state.pawn_unmoved; unmoved;)
+    final_key ^= keys.pawn_unmoved[pop_ls1b(unmoved)];
 
   final_key ^= keys.castle[state.castle];
 

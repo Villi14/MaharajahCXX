@@ -103,8 +103,16 @@ void Search::communicate() {
   if(time.timeset && now_ms() > time.stoptime)
     time.stopped = true;
 
+  if(node_limit_reached())
+    time.stopped = true;
+
   if(time.poll_input && time.poll)
     time.poll(time);
+}
+
+bool Search::node_limit_reached() const {
+  const TimeControl& time = engine_.time_control;
+  return !helper_ && time.node_limit && nodes_ + time.helper_nodes.load(std::memory_order_relaxed) >= time.node_limit;
 }
 
 void Search::report_nodes() {
@@ -175,7 +183,7 @@ void Search::print_info(std::ostream& out, const int score, const int depth, con
 }
 
 SearchResult Search::run(const int depth, std::ostream* info) {
-  const int start = now_ms();
+  const auto start = now_ms();
   SearchResult result{ };
   reset();
 
@@ -218,7 +226,7 @@ SearchResult Search::run(const int depth, std::ostream* info) {
     result.depth = current_depth;
 
     if(info && pv_length_[0])
-      print_info(*info, score, current_depth, now_ms() - start);
+      print_info(*info, score, current_depth, static_cast<int>(now_ms() - start));
 
     if(!helper_ && root_moves_.count > 0)
       result.best_move = select_skill_move();
@@ -236,9 +244,10 @@ SearchResult Search::run(const int depth, std::ostream* info) {
   if(!helper_ && !result.best_move) {
     TimeControl& time = engine_.time_control;
     const bool timeset = time.timeset;
-    const int stoptime = time.stoptime;
+    const auto stoptime = time.stoptime;
     const bool poll_input = std::exchange(time.poll_input, false);
-    const int limit = timeset ? std::max(stoptime - time.starttime, fallback_min_ms) : fallback_default_ms;
+    const u64 node_limit = std::exchange(time.node_limit, 0);
+    const auto limit = timeset ? std::max<std::int64_t>(stoptime - time.starttime, fallback_min_ms) : fallback_default_ms;
     time.timeset = true;
     time.stoptime = now_ms() + limit;
     time.stopped = false;
@@ -254,6 +263,7 @@ SearchResult Search::run(const int depth, std::ostream* info) {
     time.timeset = timeset;
     time.stoptime = stoptime;
     time.poll_input = poll_input;
+    time.node_limit = node_limit;
     time.stopped = true;
   }
 
@@ -421,7 +431,7 @@ int Search::negamax(int alpha, int beta, int depth) {
   if(ply_ && !pv_node && hash_entry.score != TranspositionTable::no_entry)
     return hash_entry.score;
 
-  if(nodes_ % communicate_interval == 0)
+  if(nodes_ % communicate_interval == 0 || node_limit_reached())
     communicate();
 
   const bool in_check = own_king && board_.is_square_attacked(get_ls1b_index(own_king), opponent(side));
@@ -608,7 +618,7 @@ int Search::quiescence(int alpha, int beta) {
   if(should_return_draw_score())
     return 0;
 
-  if(nodes_ % communicate_interval == 0)
+  if(nodes_ % communicate_interval == 0 || node_limit_reached())
     communicate();
 
   ++nodes_;

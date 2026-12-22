@@ -147,14 +147,14 @@ void Game::xboard_think() {
 
   const int depth = xboard_.depth > 0 ? min(xboard_.depth, static_cast<int>(Limits::max_ply)) : -1;
   if(xboard_.movetime_ms > 0) {
-    set_time_limits(-1, 0, 1, xboard_.movetime_ms, depth);
+    set_time_limits(-1, 0, 1, xboard_.movetime_ms);
   } else {
     const int clock = xboard_.clock_ms >= 0 ? xboard_.clock_ms : xboard_.base_ms;
     // the moves this side has made since the start: the moves list alternates and the
     // engine is on move, so half of it
     const int mps = xboard_.moves_per_session;
     const int moves_to_go = mps > 0 ? mps - static_cast<int>(xboard_.moves.size() / 2) % mps : 30;
-    set_time_limits(clock, xboard_.increment_ms, moves_to_go, -1, depth);
+    set_time_limits(clock, xboard_.increment_ms, moves_to_go, -1);
   }
 
   TimeControl& time = engine_.time_control;
@@ -176,7 +176,7 @@ void Game::xboard_think() {
 
 void Game::xboard_analyze() {
   TimeControl& time = engine_.time_control;
-  set_time_limits(-1, 0, 30, -1, -1);
+  set_time_limits(-1, 0, 30, -1);
   time.poll_input = true;
   stop_requested_ = false;
   discard_move_ = false;
