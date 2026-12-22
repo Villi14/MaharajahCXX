@@ -14,7 +14,16 @@ enum Colors : int { white, black, both };
 // A/a = Archbishop (bishop + knight), C/c = Chancellor (rook + knight),
 // M/m = Amazon / "Maharajah" (queen + knight).
 enum Pieces : int { P, N, B, R, Q, A, C, M, K, p, n, b, r, q, a, c, m, k, no_pieces };
-enum Castling : int { wk = 0b1, wq = 0b10, bk = 0b100, bq = 0b1000 };
+// castling rights, one bit each: the side and the wing (kingside, queenside)
+enum Castling : int {
+  wk = 0b1,
+  wq = 0b10,
+  bk = 0b100,
+  bq = 0b1000,
+  white_castling = wk | wq,
+  black_castling = bk | bq,
+  all_castling = white_castling | black_castling,
+};
 enum class Sliders : int { rook, bishop };
 enum class TypeMove : int { all_moves, only_captures };
 // Game phases used by the tapered evaluation; opening and endgame index the score tables.
@@ -88,6 +97,11 @@ inline Squares operator++(Squares& square, int) {
 
 [[nodiscard]] inline constexpr Colors opponent(const Colors side) {
   return side == white ? black : white;
+}
+
+// both castling rights of `side`
+[[nodiscard]] inline constexpr Castling castling_of(const Colors side) {
+  return side == white ? white_castling : black_castling;
 }
 
 // The piece of kind `white_piece` (one of P..K) belonging to `side`: each black piece

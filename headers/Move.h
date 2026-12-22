@@ -25,7 +25,7 @@ class Move {
   Move() = default;
 
   static constexpr Move quiet_move(const Squares source, const Squares target, const Pieces piece) {
-    return Move(source, target, piece, no_pieces, 0);
+    return Move(source, target, piece, no_pieces, no_flags);
   }
 
   static constexpr Move capture_move(const Squares source, const Squares target, const Pieces piece) {
@@ -48,7 +48,7 @@ class Move {
   }
 
   static constexpr Move promotion_move(const Squares source, const Squares target, const Pieces pawn, const Pieces promoted, const bool capture) {
-    return Move(source, target, pawn, promoted, capture ? capture_flag : 0);
+    return Move(source, target, pawn, promoted, capture ? capture_flag : no_flags);
   }
 
   // the packed form, for the hash table
@@ -106,15 +106,20 @@ class Move {
   friend constexpr bool operator==(Move, Move) = default;
 
   private:
+  // what kind of move it is; en passant is also a capture
+  enum Flag : int {
+    no_flags = 0,
+    capture_flag = 1 << 22,
+    double_push_flag = 1 << 23,
+    en_passant_flag = 1 << 24,
+    castling_flag = 1 << 25,
+  };
+
   static constexpr int square_mask{ 0x3f };
   static constexpr int piece_mask{ 0x1f };
   static constexpr int target_shift{ 6 };
   static constexpr int piece_shift{ 12 };
   static constexpr int promoted_shift{ 17 };
-  static constexpr int capture_flag{ 1 << 22 };
-  static constexpr int double_push_flag{ 1 << 23 };
-  static constexpr int en_passant_flag{ 1 << 24 };
-  static constexpr int castling_flag{ 1 << 25 };
 
   explicit constexpr Move(const int bits)
       : bits_(bits) { }

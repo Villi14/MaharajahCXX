@@ -294,7 +294,7 @@ void add_orthodox_army(BoardState& state, const Colors player) {
       state.put_piece(colored(home_rank[static_cast<std::size_t>(file)], player), to_square(home + file));
     state.put_piece(colored(P, player), to_square(pawns + file));
   }
-  state.castle = player == white ? (wk | wq) : (bk | bq);
+  state.castle = castling_of(player);
 }
 
 // the same army for the other side, mirrored across the middle of the board

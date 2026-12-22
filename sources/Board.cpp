@@ -271,7 +271,7 @@ void apply_rules_by_side(const array<bool, 2>& side_variant, BoardState& state) 
   for(const Colors color : { white, black }) {
     const u64 pawns = state.bitboards[colored(P, color)];
     if(side_variant[color])
-      state.castle &= color == white ? ~(wk | wq) : ~(bk | bq);
+      state.castle &= ~castling_of(color);
     else
       state.pawn_unmoved = (state.pawn_unmoved & ~pawns) | (home & pawns);
   }
@@ -323,14 +323,13 @@ CastlingPath CastlingSetup::path(const Squares king_from, const Squares rook_fro
 void CastlingSetup::set(const int right_index, const CastlingPath& castling_path) {
   // an empty path (no_square) takes the right's path away
   paths[right_index] = castling_path;
-  rights_kept.fill(wk | wq | bk | bq);
+  rights_kept.fill(all_castling);
   for(int index{ }; index < 4; ++index) {
     const CastlingPath& each = paths[index];
     if(each.king_from == no_square)
       continue;
     // the king's move ends both rights of its side, a rook's move (or capture) its own
-    const int side_rights = castling_side(index) == white ? (wk | wq) : (bk | bq);
-    rights_kept[each.king_from] &= ~side_rights;
+    rights_kept[each.king_from] &= ~castling_of(castling_side(index));
     rights_kept[each.rook_from] &= ~castling_rights[index];
   }
 }
