@@ -16,7 +16,9 @@ Play it at [maharajah.one](https://maharajah.one), see the
 [why the game has exactly these pieces](https://maharajah.one/piece-geometry.html).
 
 Binaries for Linux, Windows and macOS are on the
-[releases page](https://github.com/Villi14/MaharajahCXX/releases). At full strength the
+[releases page](https://github.com/Villi14/MaharajahCXX/releases). The engine is small: a
+single file with the network built in, about 2 MB on Windows and macOS and 4.3 MB on Linux
+(statically linked), and no separate network file to download. At full strength the
 engine plays at about 3075 on the CCRL Blitz scale (version 1.4.0, one thread, the SSE2 `x64`
 build; `x64-avx2` is about 18 % faster and somewhat stronger); the levels
 and how they were measured are in [STRENGTH.md](STRENGTH.md).
