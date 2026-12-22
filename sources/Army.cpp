@@ -1,5 +1,4 @@
 #include "../headers/Army.h"
-#include "../headers/Bitboard.h"
 #include "../headers/Zobrist.h"
 
 #include <algorithm>
@@ -11,12 +10,6 @@ static_assert(cheapest_officer_points == *std::min_element(piece_points.begin() 
 u64 free_squares(const BoardState& state, const Colors player, const int depth) {
   const int row = player == white ? 7 - depth : depth;
   return (u64{ 0xFF } << (row * BoardGeometry::files)) & ~state.occupancies[both];
-}
-
-void put_man(BoardState& state, const Colors player, const Pieces kind, const Squares square) {
-  set_bit(state.bitboards[colored(kind, player)], square);
-  set_bit(state.occupancies[player], square);
-  set_bit(state.occupancies[both], square);
 }
 
 void set_up_kings(Board& board) {

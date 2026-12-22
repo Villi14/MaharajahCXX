@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Bitboard.h"
 #include "Types.h"
+#include "Zobrist.h"
 
 #include <array>
 
@@ -16,6 +18,11 @@ namespace maharajah {
   return no_pieces;
 }
 
+struct CastlingPath;
+
+// Everything that makes up a position. The functions that change it keep the bitboards, the
+// occupancies and the hash key in step; code that sets the fields itself (a FEN, a test)
+// has to call update_occupancies and generate_hash_key (Zobrist.h) at the end.
 struct BoardState {
   Colors side{ white };
   int en_passant{ no_square };
@@ -67,6 +74,68 @@ struct BoardState {
   [[nodiscard]] u64 non_pawn_pieces(const Colors color) const {
     return occupancies[color] & ~(bitboards[colored(P, color)] | bitboards[colored(K, color)]);
   }
+
+  // --- changing the position ---
+
+  // `square` must be empty
+  void put_piece(Pieces piece, Squares square);
+  // `piece` must stand on `square`
+  void remove_piece(Pieces piece, Squares square);
+  // moves the king and the rook of the side to move to their castled squares
+  void play_castling(const CastlingPath& path);
+  // pawns on `squares` lose their double step: they have moved or been captured
+  void clear_unmoved_pawns(u64 squares);
+  // takes away the castling rights not in `rights`
+  void keep_castling_rights(int rights);
+  // Call it before any piece moves: the square's key depends on the pawns that attack it.
+  void clear_en_passant();
+  // Gives the turn to the other side, which may capture en passant on `new_en_passant` (or
+  // no_square). Call it once the pieces stand as they will.
+  void pass_turn(Squares new_en_passant);
+  // the occupancies from the bitboards
+  void update_occupancies();
 };
+
+// Inline for speed: Board::make_move calls them for every move of the search.
+
+inline void BoardState::put_piece(const Pieces piece, const Squares square) {
+  set_bit(bitboards[piece], square);
+  set_bit(occupancies[piece_color(piece)], square);
+  set_bit(occupancies[both], square);
+  hash_key ^= ZobristKeys::get().piece[piece][square];
+}
+
+inline void BoardState::remove_piece(const Pieces piece, const Squares square) {
+  pop_bit(bitboards[piece], square);
+  pop_bit(occupancies[piece_color(piece)], square);
+  pop_bit(occupancies[both], square);
+  hash_key ^= ZobristKeys::get().piece[piece][square];
+}
+
+inline void BoardState::clear_unmoved_pawns(const u64 squares) {
+  u64 cleared = pawn_unmoved & squares;
+  pawn_unmoved ^= cleared;
+  while(cleared)
+    hash_key ^= ZobristKeys::get().pawn_unmoved[pop_ls1b(cleared)];
+}
+
+inline void BoardState::keep_castling_rights(const int rights) {
+  const ZobristKeys& keys = ZobristKeys::get();
+  hash_key ^= keys.castle[castle];
+  castle &= rights;
+  hash_key ^= keys.castle[castle];
+}
+
+inline void BoardState::clear_en_passant() {
+  hash_key ^= en_passant_key(*this);
+  en_passant = no_square;
+}
+
+inline void BoardState::pass_turn(const Squares new_en_passant) {
+  side = opponent(side);
+  hash_key ^= ZobristKeys::get().side;
+  en_passant = new_en_passant;
+  hash_key ^= en_passant_key(*this);
+}
 
 } // namespace maharajah

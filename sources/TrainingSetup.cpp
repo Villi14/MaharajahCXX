@@ -74,7 +74,7 @@ bool place_army(BoardState& state, const Colors player, const ArmyCounts& counts
     const Squares square = random_nearest_square(state, player);
     if(square == no_square)
       return false;
-    put_man(state, player, kind, square);
+    state.put_piece(colored(kind, player), square);
   }
   return true;
 }
@@ -291,8 +291,8 @@ void add_orthodox_army(BoardState& state, const Colors player) {
   const int pawns = player == white ? a2 : a7;
   for(int file{ }; file < BoardGeometry::files; ++file) {
     if(home_rank[static_cast<std::size_t>(file)] != K)
-      put_man(state, player, home_rank[static_cast<std::size_t>(file)], to_square(home + file));
-    put_man(state, player, P, to_square(pawns + file));
+      state.put_piece(colored(home_rank[static_cast<std::size_t>(file)], player), to_square(home + file));
+    state.put_piece(colored(P, player), to_square(pawns + file));
   }
   state.castle = player == white ? (wk | wq) : (bk | bq);
 }
@@ -301,7 +301,7 @@ void add_orthodox_army(BoardState& state, const Colors player) {
 void add_mirror_image(BoardState& state, const Colors from) {
   for(Pieces kind{ P }; kind <= M; ++kind) {
     for(u64 men = state.bitboards[colored(kind, from)]; men;)
-      put_man(state, opponent(from), kind, to_square(pop_ls1b(men) ^ a1));
+      state.put_piece(colored(kind, opponent(from)), to_square(pop_ls1b(men) ^ a1));
   }
 }
 

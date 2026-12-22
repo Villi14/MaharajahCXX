@@ -1,9 +1,13 @@
 #pragma once
 
-#include "BoardState.h"
 #include "Constants.h"
+#include "Types.h"
+
+#include <array>
 
 namespace maharajah {
+
+struct BoardState;
 
 // xorshift32 generator. Hash keys and the skill-level move choice both draw from
 // it, in the same order as MaharajahC, so the keys

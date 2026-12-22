@@ -44,8 +44,6 @@ inline constexpr int cheapest_officer_points{ 3 };
 
 // the free squares of the army's rank at `depth`
 [[nodiscard]] u64 free_squares(const BoardState& state, Colors player, int depth);
-// puts a man of the white kind `kind` on the board for `player`
-void put_man(BoardState& state, Colors player, Pieces kind, Squares square);
 
 // The board both armies are put on: the kings on e1 and e8, nothing else.
 void set_up_kings(Board& board);

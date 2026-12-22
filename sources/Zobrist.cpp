@@ -1,5 +1,6 @@
 #include "../headers/Zobrist.h"
 #include "../headers/Bitboard.h"
+#include "../headers/BoardState.h"
 
 namespace maharajah {
 

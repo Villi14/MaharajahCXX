@@ -158,7 +158,7 @@ bool add_players_army(BoardState& state, const Colors player) {
       return false;
 
     const Purchase bought = draw_purchase(purchases);
-    put_man(state, player, bought.kind, bought.square);
+    state.put_piece(colored(bought.kind, player), bought.square);
     ++army.counts[bought.kind];
     army.points_left -= piece_points[bought.kind];
   }

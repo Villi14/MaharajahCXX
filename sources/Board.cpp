@@ -433,78 +433,6 @@ bool Board::in_check() const {
   return king && is_square_attacked(get_ls1b_index(king), opponent(state.side));
 }
 
-void Board::update_occupancies() {
-  state.occupancies.fill(zero);
-
-  for(Pieces piece{ P }; piece <= K; ++piece)
-    state.occupancies[white] |= state.bitboards[piece];
-
-  for(Pieces piece{ p }; piece <= k; ++piece)
-    state.occupancies[black] |= state.bitboards[piece];
-
-  state.occupancies[both] = state.occupancies[white] | state.occupancies[black];
-}
-
-namespace {
-
-// The changes make_move puts together. Each keeps the bitboards, the side's occupancy and
-// the hash key in step; occupancies[both] is left to make_move, once per move.
-
-void put_piece(BoardState& state, const Pieces piece, const Squares square) {
-  set_bit(state.bitboards[piece], square);
-  set_bit(state.occupancies[piece_color(piece)], square);
-  state.hash_key ^= ZobristKeys::get().piece[piece][square];
-}
-
-void remove_piece(BoardState& state, const Pieces piece, const Squares square) {
-  pop_bit(state.bitboards[piece], square);
-  pop_bit(state.occupancies[piece_color(piece)], square);
-  state.hash_key ^= ZobristKeys::get().piece[piece][square];
-}
-
-// The king and its rook both leave before they land: in Chess960 one's castled square may
-// be the other's start square.
-void castle(BoardState& state, const CastlingPath& path) {
-  const Pieces king = colored(K, state.side);
-  const Pieces rook = colored(R, state.side);
-  remove_piece(state, king, path.king_from);
-  remove_piece(state, rook, path.rook_from);
-  put_piece(state, king, path.king_to);
-  put_piece(state, rook, path.rook_to);
-}
-
-// Pawns on `squares` lose their double step: they have moved or been captured.
-void clear_unmoved_pawns(BoardState& state, const u64 squares) {
-  u64 cleared = state.pawn_unmoved & squares;
-  state.pawn_unmoved ^= cleared;
-  while(cleared)
-    state.hash_key ^= ZobristKeys::get().pawn_unmoved[pop_ls1b(cleared)];
-}
-
-void keep_castling_rights(BoardState& state, const int rights) {
-  const ZobristKeys& keys = ZobristKeys::get();
-  state.hash_key ^= keys.castle[state.castle];
-  state.castle &= rights;
-  state.hash_key ^= keys.castle[state.castle];
-}
-
-// Call it before any piece moves: the square's key depends on the pawns that attack it.
-void clear_en_passant(BoardState& state) {
-  state.hash_key ^= en_passant_key(state);
-  state.en_passant = no_square;
-}
-
-// Gives the turn to the other side, which may capture en passant on `en_passant` (or
-// no_square). Call it once the pieces stand as they will.
-void pass_turn(BoardState& state, const Squares en_passant) {
-  state.side = opponent(state.side);
-  state.hash_key ^= ZobristKeys::get().side;
-  state.en_passant = en_passant;
-  state.hash_key ^= en_passant_key(state);
-}
-
-} // namespace
-
 bool Board::make_move(const Move move, const TypeMove type_move) {
   const bool capture = move.is_capture();
   if(type_move == TypeMove::only_captures && !capture)
@@ -526,29 +454,27 @@ bool Board::make_move(const Move move, const TypeMove type_move) {
     return false;
 
   push_state();
-  clear_en_passant(state);
+  state.clear_en_passant();
 
   // the halfmove clock counts the moves since the last capture or pawn move
   const bool pawn_move = piece == colored(P, side);
   state.halfmove = capture || pawn_move ? 0 : state.halfmove + 1;
 
   if(victim != no_pieces)
-    remove_piece(state, victim, captured_square);
+    state.remove_piece(victim, captured_square);
 
   if(move.is_castling()) {
     // a castling move is the king's square and its rook's square
     if(const CastlingPath* path = castling.find(source, target))
-      castle(state, *path);
+      state.play_castling(*path);
   } else {
-    remove_piece(state, piece, source);
-    put_piece(state, promoted == no_pieces ? piece : promoted, target);
+    state.remove_piece(piece, source);
+    state.put_piece(promoted == no_pieces ? piece : promoted, target);
   }
 
-  state.occupancies[both] = state.occupancies[white] | state.occupancies[black];
-
-  clear_unmoved_pawns(state, (one << source) | (one << captured_square));
-  keep_castling_rights(state, castling.rights_kept[source] & castling.rights_kept[target]);
-  pass_turn(state, move.is_double_push() ? square_behind(target, side) : no_square);
+  state.clear_unmoved_pawns((one << source) | (one << captured_square));
+  state.keep_castling_rights(castling.rights_kept[source] & castling.rights_kept[target]);
+  state.pass_turn(move.is_double_push() ? square_behind(target, side) : no_square);
 
   // the move may not leave the mover's own king in check (a position without that king
   // cannot be in check)
@@ -577,8 +503,8 @@ bool Board::has_legal_move() {
 
 void Board::make_null_move() {
   push_state();
-  clear_en_passant(state);
-  pass_turn(state, no_square);
+  state.clear_en_passant();
+  state.pass_turn(no_square);
 }
 
 namespace {
@@ -719,7 +645,7 @@ expected<void, string_view> Board::parse_fen(const string_view fen) {
 
   state = parsed;
   castling = *parsed_castling;
-  update_occupancies();
+  state.update_occupancies();
   state.hash_key = generate_hash_key(state);
 
   ply = 0;

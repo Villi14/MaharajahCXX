@@ -106,7 +106,6 @@ struct Board {
   bool make_move(Move move, TypeMove type_move);
   // Saves the state and passes the turn (for null-move pruning); pop_state undoes it.
   void make_null_move();
-  void update_occupancies();
   // pseudo-legal moves; with only_captures, just the captures (promotions included)
   void generate_moves(MoveList& out_moves, TypeMove type_move = TypeMove::all_moves) const;
   // true when the side to move has at least one legal move

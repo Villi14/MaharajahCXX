@@ -111,7 +111,7 @@ TEST_F(board_test_fixture, is_square_attacked_test) {
       for(Squares square{ a8 }; square < no_square; ++square) {
         reset_board(board, side);
         board.state.bitboards[piece] = (one << square);
-        board.update_occupancies();
+        board.state.update_occupancies();
 
         u64 expected{ };
         if(piece == P || piece == p) {
@@ -158,7 +158,7 @@ TEST_F(board_test_fixture, generate_moves_test) {
     board.state.bitboards[piece] = (one << square);
     // a pawn on its home rank has not moved
     board.state.pawn_unmoved = board.state.home_rank_pawns();
-    board.update_occupancies();
+    board.state.update_occupancies();
     board.generate_moves(moves_list);
   };
 
@@ -302,7 +302,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.state.bitboards[K] = (one << e1);
   board.state.bitboards[R] = (one << h1);
   board.state.castle = wk;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e1g1 = Move::castling_move(e1, h1, K);
@@ -314,7 +314,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.state.bitboards[R] = (one << h1);
   board.state.bitboards[r] = (one << g8);
   board.state.castle = wk;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_FALSE(has_move(moves_list, e1g1));
@@ -324,7 +324,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.state.bitboards[K] = (one << e1);
   board.state.bitboards[R] = (one << a1);
   board.state.castle = wq;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e1c1 = Move::castling_move(e1, a1, K);
@@ -336,7 +336,7 @@ TEST_F(board_test_fixture, generate_moves_white_castling) {
   board.state.bitboards[R] = (one << a1);
   board.state.bitboards[r] = (one << c8);
   board.state.castle = wq;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_FALSE(has_move(moves_list, e1c1));
@@ -347,7 +347,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[r] = (one << h8);
   board.state.castle = bk;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e8g8 = Move::castling_move(e8, h8, k);
@@ -359,7 +359,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.state.bitboards[r] = (one << h8);
   board.state.bitboards[R] = (one << g1);
   board.state.castle = bk;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_FALSE(has_move(moves_list, e8g8));
@@ -369,7 +369,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[r] = (one << a8);
   board.state.castle = bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e8c8 = Move::castling_move(e8, a8, k);
@@ -381,7 +381,7 @@ TEST_F(board_test_fixture, generate_moves_black_castling) {
   board.state.bitboards[r] = (one << a8);
   board.state.bitboards[R] = (one << c1);
   board.state.castle = bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_FALSE(has_move(moves_list, e8c8));
@@ -392,7 +392,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights) {
   board.state.bitboards[K] = (one << e1);
   board.state.bitboards[k] = (one << e8);
   board.state.castle = wk | wq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move king_move = Move::quiet_move(e1, e2, K);
   board.make_move(king_move, TypeMove::all_moves);
@@ -403,7 +403,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights) {
   board.state.bitboards[K] = (one << e1);
   board.state.bitboards[k] = (one << e8);
   board.state.castle = wk | wq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move rook_move = Move::quiet_move(h1, h2, R);
   board.make_move(rook_move, TypeMove::all_moves);
@@ -416,7 +416,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights) {
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[K] = (one << e1);
   board.state.castle = bk | bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move king_move = Move::quiet_move(e8, e7, k);
   board.make_move(king_move, TypeMove::all_moves);
@@ -427,7 +427,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights) {
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[K] = (one << e1);
   board.state.castle = bk | bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move rook_move = Move::quiet_move(h8, h7, r);
   board.make_move(rook_move, TypeMove::all_moves);
@@ -443,7 +443,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights_on_rook_captu
   board.state.bitboards[b] = (one << d5);
   board.state.bitboards[R] = (one << h1);
   board.state.castle = wk | wq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move bishop_capture_h1 = Move::capture_move(d5, h1, b);
   board.make_move(bishop_capture_h1, TypeMove::all_moves);
@@ -457,7 +457,7 @@ TEST_F(board_test_fixture, make_move_updates_white_castling_rights_on_rook_captu
   board.state.bitboards[b] = (one << d4);
   board.state.bitboards[R] = (one << a1);
   board.state.castle = wk | wq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move bishop_capture_a1 = Move::capture_move(d4, a1, b);
   board.make_move(bishop_capture_a1, TypeMove::all_moves);
@@ -473,7 +473,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights_on_rook_captu
   board.state.bitboards[Q] = (one << h5);
   board.state.bitboards[r] = (one << h8);
   board.state.castle = bk | bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move queen_capture_h8 = Move::capture_move(h5, h8, Q);
   board.make_move(queen_capture_h8, TypeMove::all_moves);
@@ -487,7 +487,7 @@ TEST_F(board_test_fixture, make_move_updates_black_castling_rights_on_rook_captu
   board.state.bitboards[Q] = (one << a5);
   board.state.bitboards[r] = (one << a8);
   board.state.castle = bk | bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move queen_capture_a8 = Move::capture_move(a5, a8, Q);
   board.make_move(queen_capture_a8, TypeMove::all_moves);
@@ -502,7 +502,7 @@ TEST_F(board_test_fixture, make_move_does_not_update_castling_rights_on_non_rook
   board.state.bitboards[Q] = (one << h5);
   board.state.bitboards[p] = (one << h7);
   board.state.castle = wk | wq | bk | bq;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move queen_capture_h7 = Move::capture_move(h5, h7, Q);
   board.make_move(queen_capture_h7, TypeMove::all_moves);
@@ -514,7 +514,7 @@ TEST_F(board_test_fixture, generate_moves_white_en_passant) {
   board.state.bitboards[P] = (one << e5);
   board.state.bitboards[p] = (one << d5);
   board.state.en_passant = d6;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e5d6 = Move::en_passant_move(e5, d6, P);
@@ -526,7 +526,7 @@ TEST_F(board_test_fixture, generate_moves_black_en_passant) {
   board.state.bitboards[p] = (one << d4);
   board.state.bitboards[P] = (one << e4);
   board.state.en_passant = e3;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move d4e3 = Move::en_passant_move(d4, e3, p);
@@ -537,7 +537,7 @@ TEST_F(board_test_fixture, generate_moves_blocked_white_pawn) {
   reset_board(board, white);
   board.state.bitboards[P] = (one << e2);
   board.state.bitboards[p] = (one << e3);
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_EQ(moves_list.size(), 0);
@@ -545,7 +545,7 @@ TEST_F(board_test_fixture, generate_moves_blocked_white_pawn) {
   reset_board(board, black);
   board.state.bitboards[p] = (one << e7);
   board.state.bitboards[P] = (one << e6);
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_EQ(moves_list.size(), 0);
@@ -555,7 +555,7 @@ TEST_F(board_test_fixture, generate_moves_pawn_captures) {
   reset_board(board, white);
   board.state.bitboards[P] = (one << d4);
   board.state.bitboards[p] = (one << c5);
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move d4c5 = Move::capture_move(d4, c5, P);
@@ -564,7 +564,7 @@ TEST_F(board_test_fixture, generate_moves_pawn_captures) {
   reset_board(board, black);
   board.state.bitboards[p] = (one << e5);
   board.state.bitboards[P] = (one << f4);
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e5f4 = Move::capture_move(e5, f4, p);
@@ -574,7 +574,7 @@ TEST_F(board_test_fixture, generate_moves_pawn_captures) {
 TEST_F(board_test_fixture, generate_moves_promotion) {
   reset_board(board, white);
   board.state.bitboards[P] = (one << a7);
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_EQ(moves_list.size(), 4);
@@ -585,7 +585,7 @@ TEST_F(board_test_fixture, generate_moves_promotion) {
 
   reset_board(board, black);
   board.state.bitboards[p] = (one << h2);
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   EXPECT_EQ(moves_list.size(), 4);
@@ -601,7 +601,7 @@ TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
   board.state.bitboards[R] = (one << h1);
   board.state.bitboards[N] = (one << f1); // block
   board.state.castle = wk;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e1g1 = Move::castling_move(e1, h1, K);
@@ -612,7 +612,7 @@ TEST_F(board_test_fixture, generate_moves_castling_blocked_by_pieces) {
   board.state.bitboards[r] = (one << h8);
   board.state.bitboards[n] = (one << f8); // block
   board.state.castle = bk;
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move e8g8 = Move::castling_move(e8, h8, k);
@@ -623,7 +623,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   reset_board(board, white);
   board.state.bitboards[R] = (one << a1);
   board.state.bitboards[P] = (one << a2); // block rook
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move a1a2 = Move::quiet_move(a1, a2, R);
@@ -632,7 +632,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   reset_board(board, white);
   board.state.bitboards[B] = (one << c1);
   board.state.bitboards[P] = (one << d2); // block bishop diagonal
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move c1d2 = Move::quiet_move(c1, d2, B);
@@ -641,7 +641,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   reset_board(board, black);
   board.state.bitboards[r] = (one << a8);
   board.state.bitboards[p] = (one << a7); // block rook
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move a8a7 = Move::quiet_move(a8, a7, r);
@@ -650,7 +650,7 @@ TEST_F(board_test_fixture, generate_moves_sliders_with_blockers) {
   reset_board(board, black);
   board.state.bitboards[b] = (one << c8);
   board.state.bitboards[p] = (one << d7); // block bishop diagonal
-  board.update_occupancies();
+  board.state.update_occupancies();
   board.generate_moves(moves_list);
 
   const Move c8d7 = Move::quiet_move(c8, d7, b);
@@ -662,7 +662,7 @@ TEST_F(board_test_fixture, is_square_attacked_by_sliders) {
   board.state.bitboards[R] = (one << a1);
   board.state.bitboards[B] = (one << c1);
   board.state.bitboards[Q] = (one << d1);
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   EXPECT_TRUE(board.is_square_attacked(a8, white)); // rook file
   EXPECT_TRUE(board.is_square_attacked(h6, white)); // bishop diagonal
@@ -673,7 +673,7 @@ TEST_F(board_test_fixture, is_square_attacked_by_sliders) {
   board.state.bitboards[r] = (one << a8);
   board.state.bitboards[b] = (one << c8);
   board.state.bitboards[q] = (one << d8);
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   EXPECT_TRUE(board.is_square_attacked(a1, black)); // rook file
   EXPECT_TRUE(board.is_square_attacked(h3, black)); // bishop diagonal
@@ -687,7 +687,7 @@ TEST_F(board_test_fixture, make_move_capture) {
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[P] = (one << e4);
   board.state.bitboards[p] = (one << d5);
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move move = Move::capture_move(e4, d5, P);
   board.make_move(move, TypeMove::all_moves);
@@ -702,7 +702,7 @@ TEST_F(board_test_fixture, make_move_capture) {
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[p] = (one << d5);
   board.state.bitboards[P] = (one << e4);
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move black_move = Move::capture_move(d5, e4, p);
   board.make_move(black_move, TypeMove::all_moves);
@@ -720,7 +720,7 @@ TEST_F(board_test_fixture, make_move_en_passant) {
   board.state.bitboards[P] = (one << e5);
   board.state.bitboards[p] = (one << d5);
   board.state.en_passant = d6;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move move = Move::en_passant_move(e5, d6, P);
   board.make_move(move, TypeMove::all_moves);
@@ -736,7 +736,7 @@ TEST_F(board_test_fixture, make_move_en_passant) {
   board.state.bitboards[p] = (one << d4);
   board.state.bitboards[P] = (one << e4);
   board.state.en_passant = e3;
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move black_move = Move::en_passant_move(d4, e3, p);
   board.make_move(black_move, TypeMove::all_moves);
@@ -752,7 +752,7 @@ TEST_F(board_test_fixture, make_move_promotion) {
   board.state.bitboards[K] = (one << e1);
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[P] = (one << a7);
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move move = Move::promotion_move(a7, a8, P, Q, false);
   board.make_move(move, TypeMove::all_moves);
@@ -764,7 +764,7 @@ TEST_F(board_test_fixture, make_move_promotion) {
   board.state.bitboards[K] = (one << e1);
   board.state.bitboards[k] = (one << e8);
   board.state.bitboards[p] = (one << a2);
-  board.update_occupancies();
+  board.state.update_occupancies();
 
   const Move black_move = Move::promotion_move(a2, a1, p, q, false);
   board.make_move(black_move, TypeMove::all_moves);
