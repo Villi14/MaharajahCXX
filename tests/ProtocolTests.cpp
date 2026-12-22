@@ -255,9 +255,10 @@ TEST_F(protocol_test, uci_setoption_threads) {
 // Chess960: a Shredder-FEN position, castling as the king onto its rook ("g1h1": the
 // king is already on g1, only the rook moves)
 TEST_F(protocol_test, uci_chess960_position_and_castling) {
-  (void)run(game, "setoption name UCI_Chess960 value true\n"
-                               "position fen 4k3/8/8/8/8/8/8/R5KR w HA - 0 1 moves g1h1\n"
-                               "quit\n");
+  (void)run(game,
+            "setoption name UCI_Chess960 value true\n"
+            "position fen 4k3/8/8/8/8/8/8/R5KR w HA - 0 1 moves g1h1\n"
+            "quit\n");
   EXPECT_TRUE(Board::chess960_notation);
   EXPECT_EQ(fen(), "4k3/8/8/8/8/8/8/R4RK1 b - - 1 1");
   (void)run(game, "setoption name UCI_Chess960 value false\nquit\n");
@@ -300,8 +301,20 @@ TEST_F(protocol_test, xboard_switches_from_uci_and_answers_protover_with_feature
   EXPECT_TRUE(has_line(out, "feature done=1"));
   EXPECT_GT(line_index(out, "feature done=1"), line_index(out, "feature myname="));
   const string features = lines_of(out)[line_index(out, "feature myname=")];
-  for(const string feature : { "myname=\"Maharajah ", " ping=1", " setboard=1", " usermove=1", " time=1", " sigint=0", " sigterm=0", " reuse=1",
-                               " analyze=1", " colors=0", " san=0", " memory=1", " smp=1", " variants=\"normal,maharajahd,fischerandom\"" })
+  for(const string feature : { "myname=\"Maharajah ",
+                               " ping=1",
+                               " setboard=1",
+                               " usermove=1",
+                               " time=1",
+                               " sigint=0",
+                               " sigterm=0",
+                               " reuse=1",
+                               " analyze=1",
+                               " colors=0",
+                               " san=0",
+                               " memory=1",
+                               " smp=1",
+                               " variants=\"normal,maharajahd,fischerandom\"" })
     EXPECT_NE(features.find(feature), string::npos) << feature;
   for(const string option : { "Skill Level -spin", "UseNNUE -check", "EvalFile -file", "Seed -spin" })
     EXPECT_EQ(count_prefix(out, "feature option=\"" + option), 1) << option;
@@ -312,9 +325,9 @@ TEST_F(protocol_test, xboard_ping_answers_pong) {
 }
 
 TEST_F(protocol_test, xboard_ignores_the_commands_it_needs_no_answer_for) {
-  const string out = run(game, xboard_start
-                                 + "accepted setboard\nrejected san\nrandom\ncomputer\nname Someone\nrating 2000 1800\nics -\neasy\nhard\n"
-                                   "draw\nhint\nbk\notim 1000\n.\n?\nping 1\nquit\n");
+  const string out = run(game,
+                         xboard_start + "accepted setboard\nrejected san\nrandom\ncomputer\nname Someone\nrating 2000 1800\nics -\neasy\nhard\n"
+                                        "draw\nhint\nbk\notim 1000\n.\n?\nping 1\nquit\n");
   EXPECT_EQ(out.find("Error"), string::npos) << out;
   EXPECT_TRUE(has_line(out, "pong 1"));
 }
@@ -343,8 +356,7 @@ TEST_F(protocol_test, xboard_variant_normal_maharajahd_and_fischerandom_only) {
 // onto its rook or as O-O / O-O-O; the engine keeps the king-onto-rook form, so undo works
 TEST_F(protocol_test, xboard_fischerandom_takes_castling_in_every_form) {
   const string start = "rk2r3/pppppppp/8/8/8/8/PPPPPPPP/RK2R3 w EAea - 0 1";
-  const string out = run(game, xboard_start + "new\nvariant fischerandom\nforce\nsetboard " + start
-                                 + "\nusermove O-O-O\nusermove b8a8\nquit\n");
+  const string out = run(game, xboard_start + "new\nvariant fischerandom\nforce\nsetboard " + start + "\nusermove O-O-O\nusermove b8a8\nquit\n");
   EXPECT_EQ(count_prefix(out, "Illegal move"), 0) << out;
   EXPECT_TRUE(xboard().fischerandom);
   EXPECT_TRUE(Board::chess960_notation);
@@ -377,8 +389,9 @@ TEST_F(protocol_test, xboard_fischerandom_engine_castles_king_onto_rook) {
 // and, as the list says, promote to M, C, A; Black plays orthodox chess.
 TEST_F(protocol_test, xboard_maharajahd_plays_the_wall) {
   const string wall = "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn";
-  const string out = run(game, xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + wall
-                                 + "\nusermove a4a6\nusermove b7b5\nusermove h4h5\nusermove b5b3\nsd 2\ngo\nquit\n");
+  const string out =
+      run(game,
+          xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + wall + "\nusermove a4a6\nusermove b7b5\nusermove h4h5\nusermove b5b3\nsd 2\ngo\nquit\n");
   EXPECT_EQ(count_prefix(out, "tellusererror"), 0) << out;
   EXPECT_TRUE(xboard().maharajahd);
   EXPECT_EQ(xboard().start_fen, wall);
@@ -395,17 +408,18 @@ TEST_F(protocol_test, xboard_maharajahd_plays_the_wall) {
 
 // Every mix of promotion list and D / d is played as written, none refused.
 TEST_F(protocol_test, xboard_maharajahd_plays_every_mix_of_rules) {
-  for(const string fen : {
-          // double steps from anywhere, but orthodox promotion only
-          "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn",
-          // Black's p on its home rank has no double step
-          "rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn",
-          "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn",
-          "4k3/2d5/8/3p4/8/2P5/8/M3K3 w - - 0 1 QRBNMCAqrbn" }) {
+  for(const string fen : { // double steps from anywhere, but orthodox promotion only
+                           "rnbqkbnr/dddddddd/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNqrbn",
+                           // Black's p on its home rank has no double step
+                           "rnbqkbnr/pppppppp/8/8/DDDDDDDD/DDDDDDDD/DDDDDDDD/DNNDKNND w kq - 0 1 QRBNMCAqrbn",
+                           "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn",
+                           "4k3/2d5/8/3p4/8/2P5/8/M3K3 w - - 0 1 QRBNMCAqrbn" }) {
     Game other;
     const string out = run(other, xboard_start + "new\nvariant maharajahd\nforce\nsetboard " + fen + "\nquit\n");
     EXPECT_EQ(count_prefix(out, "tellusererror"), 0) << fen;
-    EXPECT_EQ(GameTestAccess::board(other).to_fen(), fen == "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn" ? string(Fen::start_position) : fen) << fen;
+    EXPECT_EQ(GameTestAccess::board(other).to_fen(),
+              fen == "rnbqkbnr/dddddddd/8/8/8/8/DDDDDDDD/RNBQKBNR w KQkq - 0 1 QRBNqrbn" ? string(Fen::start_position) : fen)
+        << fen;
   }
 
   // a FEN without the list: D / d where written, the home rank elsewhere
@@ -650,10 +664,10 @@ TEST_F(protocol_test, xboard_end_of_input_ends_the_loop) {
 TEST_F(protocol_test, xboard_plays_a_game_as_akhara_drives_it) {
   // Akhara's referee: new, force, post, easy, ping; level; setboard; force, the moves
   // the engine has not seen, time, otim, go
-  const string out = run(game, xboard_start
-                                 + "new\nforce\npost\neasy\nping 1\nlevel 0 0:02 0.1\n"
-                                   "setboard rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBMKBNR w kq - 0 1\n"
-                                   "force\nusermove e2e3\nusermove e7e5\ntime 200\notim 200\ngo\nping 2\nquit\n");
+  const string out = run(game,
+                         xboard_start + "new\nforce\npost\neasy\nping 1\nlevel 0 0:02 0.1\n"
+                                        "setboard rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBMKBNR w kq - 0 1\n"
+                                        "force\nusermove e2e3\nusermove e7e5\ntime 200\notim 200\ngo\nping 2\nquit\n");
   EXPECT_TRUE(has_line(out, "pong 1"));
   // White holds the Maharajah, so it plays by the variant rules: without field 8 no pawn
   // of it may double-step

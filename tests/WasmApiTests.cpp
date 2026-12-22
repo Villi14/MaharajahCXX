@@ -17,7 +17,7 @@ namespace {
 constexpr auto start_fen{ "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" };
 
 class WasmApi : public ::testing::Test {
-protected:
+  protected:
   void SetUp() override {
     ASSERT_EQ(mah_wasm_init(), 1);
   }

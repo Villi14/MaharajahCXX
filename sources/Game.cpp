@@ -243,11 +243,13 @@ string Game::print_board(const bool print_to_console) const {
   else
     ss << "no";
   ss << "\n";
+  // clang-format off
   ss << "    Castling:  "
      << ((engine_.board.state.castle & wk) ? 'K' : '-')
      << ((engine_.board.state.castle & wq) ? 'Q' : '-')
      << ((engine_.board.state.castle & bk) ? 'k' : '-')
      << ((engine_.board.state.castle & bq) ? 'q' : '-') << "\n";
+  // clang-format on
   ss << "\n";
 
   string str = ss.str();
@@ -296,12 +298,14 @@ void Game::print_move_list() const {
   ss << "\n     move    piece     capture   double    enpass    castling\n\n";
 
   for(const int move : moves_list) {
+    // clang-format off
     ss << "      " << left << setw(5) << Board::move_to_string(move) << right
        << "   " << Notation::display_pieces[Move::get_move_piece(move)]
        << "         " << (Move::get_move_capture(move) ? 1 : 0)
        << "         " << (Move::get_move_double(move) ? 1 : 0)
        << "         " << (Move::get_move_enpassant(move) ? 1 : 0)
        << "         " << (Move::get_move_castling(move) ? 1 : 0) << "\n";
+    // clang-format on
   }
 
   ss << "\n\n     Total number of moves: " << moves_list.size() << "\n\n";
@@ -446,7 +450,8 @@ void Game::print_uci_info() {
   cout << "id name Maharajah " << MAHARAJAH_VERSION << "\n";
   cout << "id author Villi\n";
   cout << "option name Hash type spin default " << default_hash_mb << " min " << min_hash_mb << " max " << max_hash_mb << "\n";
-  cout << "option name Skill Level type spin default " << SearchConfig::max_skill << " min " << SearchConfig::min_skill << " max " << SearchConfig::max_skill << "\n";
+  cout << "option name Skill Level type spin default " << SearchConfig::max_skill << " min " << SearchConfig::min_skill << " max " << SearchConfig::max_skill
+       << "\n";
   cout << "option name Threads type spin default " << Engine::min_threads << " min " << Engine::min_threads << " max " << Engine::max_threads << "\n";
   cout << "option name EvalFile type string default <empty>\n";
   cout << "option name UseNNUE type check default true\n";

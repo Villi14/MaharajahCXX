@@ -20,17 +20,17 @@
 #include <cstdint>
 
 #if defined(__AVX512BW__)
-#define MAHARAJAH_NNUE_AVX512
-#include <immintrin.h>
+#  define MAHARAJAH_NNUE_AVX512
+#  include <immintrin.h>
 #elif defined(__AVX2__)
-#define MAHARAJAH_NNUE_AVX2
-#include <immintrin.h>
+#  define MAHARAJAH_NNUE_AVX2
+#  include <immintrin.h>
 #elif defined(__SSE2__) || defined(_M_X64)
-#define MAHARAJAH_NNUE_SSE2
-#include <emmintrin.h>
+#  define MAHARAJAH_NNUE_SSE2
+#  include <emmintrin.h>
 #elif defined(__ARM_NEON) || defined(_M_ARM64)
-#define MAHARAJAH_NNUE_NEON
-#include <arm_neon.h>
+#  define MAHARAJAH_NNUE_NEON
+#  include <arm_neon.h>
 #endif
 
 namespace maharajah::nnue_simd {
@@ -132,11 +132,11 @@ inline int32_t screlu_dot(const int16_t* acc, const int16_t* weights, const std:
     sum = vmlal_s16(sum, vget_low_s16(product), vget_low_s16(v));
     sum = vmlal_s16(sum, vget_high_s16(product), vget_high_s16(v));
   }
-#if defined(__aarch64__) || defined(_M_ARM64)
+#  if defined(__aarch64__) || defined(_M_ARM64)
   return vaddvq_s32(sum);
-#else
+#  else
   return vgetq_lane_s32(sum, 0) + vgetq_lane_s32(sum, 1) + vgetq_lane_s32(sum, 2) + vgetq_lane_s32(sum, 3);
-#endif
+#  endif
 #else
   int32_t sum{ };
   for(std::size_t i{ }; i < size; ++i) {

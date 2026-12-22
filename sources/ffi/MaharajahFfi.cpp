@@ -230,7 +230,8 @@ FFI_PLUGIN_EXPORT int mah_analyze_depth(const int depth, char* out_move, const i
   return analyze(live, std::max(depth, 1), out_move, out_len, out_score_cp, out_mate_in, out_depth);
 }
 
-FFI_PLUGIN_EXPORT int mah_analyze_time(const int movetime_ms, const int max_depth, char* out_move, const int out_len, int* out_score_cp, int* out_mate_in, int* out_depth) {
+FFI_PLUGIN_EXPORT int
+mah_analyze_time(const int movetime_ms, const int max_depth, char* out_move, const int out_len, int* out_score_cp, int* out_mate_in, int* out_depth) {
   Engine& live = live_engine();
   live.time_control.set_movetime(movetime_ms);
   const int depth = max_depth > 0 ? std::min(max_depth, static_cast<int>(Limits::max_ply)) : Limits::max_ply;

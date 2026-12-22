@@ -84,8 +84,7 @@ void Perft::perft_test(int depth) {
     total_nodes += nodes_for_move;
     board_.pop_state();
 
-    cout << "      move: " << left << setw(5) << Board::move_to_string(move) << right
-         << "    nodes: " << nodes_for_move << "\n";
+    cout << "      move: " << left << setw(5) << Board::move_to_string(move) << right << "    nodes: " << nodes_for_move << "\n";
   }
 
   cout << "\n    Depth: " << depth;

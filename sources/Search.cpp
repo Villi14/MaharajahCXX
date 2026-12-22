@@ -1,7 +1,7 @@
 #include "../headers/Search.h"
-#include "../headers/Endgame.h"
 #include "../headers/Bitboard.h"
 #include "../headers/Clock.h"
+#include "../headers/Endgame.h"
 #include "../headers/Evaluation.h"
 #include "../headers/Evaluator.h"
 #include "../headers/Move.h"
@@ -22,9 +22,7 @@ namespace {
 // most valuable victim / least valuable attacker, indexed [attacker][victim]
 constexpr auto mvv_lva = [] {
   std::array<std::array<int, PieceCount::all>, PieceCount::all> table{ };
-  const auto value = [](const int piece) {
-    return Evaluation::piece_value[piece] / 100 + 1;
-  };
+  const auto value = [](const int piece) { return Evaluation::piece_value[piece] / 100 + 1; };
 
   for(int attacker{ }; attacker < PieceCount::all; ++attacker) {
     for(int victim{ }; victim < PieceCount::all; ++victim)
@@ -52,7 +50,8 @@ const auto late_move_reductions = [] {
 // Plies a late quiet move is reduced by: from the table plus `adjustment`, one less in
 // PV nodes, at least one and never into quiescence (depth is at least reduction_limit).
 int late_move_reduction(const int depth, const int moves_searched, const bool pv_node, const int adjustment) {
-  const int reduction = late_move_reductions[std::min(depth, Limits::max_ply)][std::min(moves_searched, max_reduction_moves - 1)] - (pv_node ? 1 : 0) + adjustment;
+  const int reduction =
+      late_move_reductions[std::min(depth, Limits::max_ply)][std::min(moves_searched, max_reduction_moves - 1)] - (pv_node ? 1 : 0) + adjustment;
   return std::clamp(reduction, 1, depth - 2);
 }
 
@@ -285,9 +284,7 @@ class HelperThreads {
     threads_.reserve(boards_.size());
     try {
       for(int index{ }; index < count; ++index) {
-        threads_.emplace_back([&engine, &board = boards_[static_cast<std::size_t>(index)], index] {
-          Search(engine, board, index + 1).run(Limits::max_ply);
-        });
+        threads_.emplace_back([&engine, &board = boards_[static_cast<std::size_t>(index)], index] { Search(engine, board, index + 1).run(Limits::max_ply); });
       }
     } catch(...) {
       // the destructor does not run for a half-built object
@@ -325,7 +322,9 @@ SearchResult run_search(Engine& engine, const int depth, std::ostream* info) {
   struct ConfigRestore {
     Engine& engine;
     SearchConfig saved;
-    ~ConfigRestore() { engine.search_config = saved; }
+    ~ConfigRestore() {
+      engine.search_config = saved;
+    }
   } restore{ engine, engine.search_config };
   if(engine.search_config.skill_level < SearchConfig::max_skill && Endgame::plays_full_strength(engine.board.state)) {
     const int ui_difficulty = engine.search_config.ui_difficulty;
@@ -475,7 +474,8 @@ int Search::negamax(int alpha, int beta, int depth) {
   // Reverse futility pruning: so far above beta that a shallow search would fail high
   // too. Like the null move it assumes that some move keeps the evaluation, so beyond
   // the last two plies it is skipped where zugzwang is likely (Morphy's mate below).
-  if(depth <= config.pruning_depth && can_prune && static_eval - config.reverse_futility_margin_per_depth * (depth - (full_strength && improving ? 1 : 0)) >= beta &&
+  if(depth <= config.pruning_depth && can_prune &&
+     static_eval - config.reverse_futility_margin_per_depth * (depth - (full_strength && improving ? 1 : 0)) >= beta &&
      (depth <= shallow_pruning_depth || !zugzwang_prone()))
     return static_eval;
 

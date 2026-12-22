@@ -84,8 +84,8 @@ string castling_text_to_move(Board& board, const string_view text) {
 
 // commands that may wait until the search is over without spoiling it
 bool keeps_search(const string_view command) {
-  for(const string_view word : { "time", "otim", "post", "nopost", "easy", "hard", "computer", "name", "rating", "ics", "random",
-                                 "accepted", "rejected", "ping", "level", "st", "sd", "memory", "cores", "option", "hint", "bk" }) {
+  for(const string_view word : { "time",     "otim",     "post", "nopost", "easy", "hard", "computer", "name",  "rating", "ics",  "random",
+                                 "accepted", "rejected", "ping", "level",  "st",   "sd",   "memory",   "cores", "option", "hint", "bk" }) {
     if(command == word)
       return true;
   }
@@ -98,8 +98,7 @@ void Game::print_xboard_features() const {
   cout << "feature done=0\n";
   cout << "feature myname=\"Maharajah " << MAHARAJAH_VERSION << "\" ping=1 setboard=1 usermove=1 time=1 draw=0 sigint=0 sigterm=0"
        << " reuse=1 analyze=1 colors=0 san=0 nps=0 debug=0 pause=0 exclude=0 memory=1 smp=1 variants=\"normal,maharajahd,fischerandom\"\n";
-  cout << "feature option=\"Skill Level -spin " << SearchConfig::max_skill << ' ' << SearchConfig::min_skill << ' ' << SearchConfig::max_skill
-       << "\"\n";
+  cout << "feature option=\"Skill Level -spin " << SearchConfig::max_skill << ' ' << SearchConfig::min_skill << ' ' << SearchConfig::max_skill << "\"\n";
   cout << "feature option=\"UseNNUE -check 1\"\n";
   cout << "feature option=\"EvalFile -file \"\n";
   cout << "feature option=\"Seed -spin 0 0 2147483647\"\n";
@@ -232,9 +231,9 @@ void Game::read_xboard_search_input(string&& line) {
 bool Game::xboard_command(const string_view line) {
   const auto [command, rest] = split_command(line);
 
-  if(command.empty() || command == "xboard" || command == "accepted" || command == "rejected" || command == "random" || command == "computer"
-     || command == "name" || command == "rating" || command == "ics" || command == "easy" || command == "hard" || command == "draw"
-     || command == "hint" || command == "bk" || command == "otim" || command == "." || command == "?") {
+  if(command.empty() || command == "xboard" || command == "accepted" || command == "rejected" || command == "random" || command == "computer" ||
+     command == "name" || command == "rating" || command == "ics" || command == "easy" || command == "hard" || command == "draw" || command == "hint" ||
+     command == "bk" || command == "otim" || command == "." || command == "?") {
     return true;
   }
 

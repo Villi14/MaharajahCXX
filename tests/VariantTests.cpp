@@ -196,10 +196,17 @@ TEST_F(variant_test_fixture, fen_double_step_letter_marks_unmoved_pawns) {
 // the second form: the list in field 7 alone gives M, C, A, the letter D / d alone the double
 // step, the castling field alone castling
 TEST_F(variant_test_fixture, fen_field_seven_reads_the_promotion_list) {
-  struct Case { const char* field; bool white_compound; bool black_compound; };
-  for(const Case c : { Case{ "QRBNMCAqrbn", true, false }, Case{ "QRBNqrbnmca", false, true },
-                       Case{ "MCAQRBNmcaqrbn", true, true }, Case{ "QRBNqrbn", false, false },
-                       Case{ "NBRQ", false, false }, Case{ "qrbnmca", false, true } }) {
+  struct Case {
+    const char* field;
+    bool white_compound;
+    bool black_compound;
+  };
+  for(const Case c : { Case{ "QRBNMCAqrbn", true, false },
+                       Case{ "QRBNqrbnmca", false, true },
+                       Case{ "MCAQRBNmcaqrbn", true, true },
+                       Case{ "QRBNqrbn", false, false },
+                       Case{ "NBRQ", false, false },
+                       Case{ "qrbnmca", false, true } }) {
     ASSERT_TRUE(board.parse_fen(string("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1 ") + c.field)) << c.field;
     EXPECT_EQ(board.state.compound_promotion[white], c.white_compound) << c.field;
     EXPECT_EQ(board.state.compound_promotion[black], c.black_compound) << c.field;
@@ -243,14 +250,16 @@ TEST_F(variant_test_fixture, fen_round_trips_all_fields) {
   }
 
   // the first form is read and written in the second
-  struct Case { const char* first; string_view second; };
-  for(const Case c : { Case{ "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 -", Fen::start_position },
-                       Case{ "4k3/2m5/8/8/8/2P1P3/8/1A2K3 w - - 7 1 Vv c3", "4k3/2m5/8/8/8/2D1P3/8/1A2K3 w - - 7 1 QRBNMCAqrbnmca" },
-                       // field 8 lists only the variant side's pawns: a classic side's go by rank
-                       Case{ "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v a7b7c7d7e7a2b2",
-                             "rnbqkanr/ddddd3/8/8/8/8/DDDDDDDD/RNBQKBNR w KQ - 0 1 QRBNqrbnmca" },
-                       Case{ "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v",
-                             "rnbqkanr/ppppp3/8/8/8/8/DDDDDDDD/RNBQKBNR w KQ - 0 1 QRBNqrbnmca" } }) {
+  struct Case {
+    const char* first;
+    string_view second;
+  };
+  for(const Case c :
+      { Case{ "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 -", Fen::start_position },
+        Case{ "4k3/2m5/8/8/8/2P1P3/8/1A2K3 w - - 7 1 Vv c3", "4k3/2m5/8/8/8/2D1P3/8/1A2K3 w - - 7 1 QRBNMCAqrbnmca" },
+        // field 8 lists only the variant side's pawns: a classic side's go by rank
+        Case{ "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v a7b7c7d7e7a2b2", "rnbqkanr/ddddd3/8/8/8/8/DDDDDDDD/RNBQKBNR w KQ - 0 1 QRBNqrbnmca" },
+        Case{ "rnbqkanr/ppppp3/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1 v", "rnbqkanr/ppppp3/8/8/8/8/DDDDDDDD/RNBQKBNR w KQ - 0 1 QRBNqrbnmca" } }) {
     ASSERT_TRUE(board.parse_fen(c.first)) << c.first;
     EXPECT_EQ(board.to_fen(1), c.second) << c.first;
   }

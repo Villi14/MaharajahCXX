@@ -117,8 +117,13 @@ constexpr int cheapest_piece_weight() {
 //     still empty;
 //   - past the home rank only pawns are bought until the army holds `pawn_target`.
 // Pawns are always allowed, so the placement loop always has a candidate.
-bool candidate_is_allowed(const int piece_index, const int row_depth, const int remaining_budget, const int slots_before,
-    const int row_slots_left, const int pawn_count, const int pawn_target) {
+bool candidate_is_allowed(const int piece_index,
+                          const int row_depth,
+                          const int remaining_budget,
+                          const int slots_before,
+                          const int row_slots_left,
+                          const int pawn_count,
+                          const int pawn_target) {
   const int weight = generator_pieces[piece_index].weight;
   const int remaining_after = remaining_budget - weight;
 

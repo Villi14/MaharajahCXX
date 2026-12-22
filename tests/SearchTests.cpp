@@ -351,9 +351,7 @@ TEST_F(search_test_fixture, uci_position_fen_with_moves_keeps_the_fen_fields) {
 TEST_F(search_test_fixture, uci_keeps_the_hash_table_between_moves_until_ucinewgame) {
   Board start;
   ASSERT_TRUE(start.parse_fen(Fen::start_position));
-  const auto stored_move = [&] {
-    return engine().transposition_table.probe(start.state.hash_key, -Search::infinity, Search::infinity, 0, 0).move;
-  };
+  const auto stored_move = [&] { return engine().transposition_table.probe(start.state.hash_key, -Search::infinity, Search::infinity, 0, 0).move; };
 
   (void)run_uci(game, "position startpos\ngo depth 4\nposition startpos moves e2e4\nquit\n");
   EXPECT_NE(stored_move(), 0);

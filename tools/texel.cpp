@@ -130,11 +130,10 @@ bool play_game(Engine& engine, std::mt19937& rng, const GenOptions& options, std
   if(start_roll < training_share) {
     const std::lock_guard lock(rand_mutex);
     Board board;
-    const TrainingStart start = start_roll < options.mixed_share                        ? TrainingStart::mixed
-                                : start_roll < options.mixed_share + options.wide_share ? TrainingStart::wide
-                                : start_roll < options.mixed_share + options.wide_share + options.wall_share
-                                    ? TrainingStart::wall
-                                    : TrainingStart::any;
+    const TrainingStart start = start_roll < options.mixed_share                                             ? TrainingStart::mixed
+                                : start_roll < options.mixed_share + options.wide_share                      ? TrainingStart::wide
+                                : start_roll < options.mixed_share + options.wide_share + options.wall_share ? TrainingStart::wall
+                                                                                                             : TrainingStart::any;
     if(!generate_training_position(board, start, static_cast<unsigned>(rng())))
       return false;
     fen = board.to_fen();
@@ -627,8 +626,10 @@ int main(const int argc, char** argv) {
     options.classic_mixed_share = arg(16, options.classic_mixed_share);
     options.variant_classic_share = arg(17, options.variant_classic_share);
     options.chess960_mixed_share = arg(18, options.chess960_mixed_share);
-    const double shares[]{ options.custom_share, options.wide_share, options.mixed_share, options.wall_share, options.any_share, options.chess960_share, options.classic_share,
-                           options.classic_mixed_share, options.variant_classic_share, options.chess960_mixed_share };
+    const double shares[]{ options.custom_share,        options.wide_share,          options.mixed_share,
+                           options.wall_share,          options.any_share,           options.chess960_share,
+                           options.classic_share,       options.classic_mixed_share, options.variant_classic_share,
+                           options.chess960_mixed_share };
     if(std::any_of(std::begin(shares), std::end(shares), [](const double share) { return share < 0.0; }) ||
        std::accumulate(std::begin(shares), std::end(shares), 0.0) > 1.0 + 1e-9) {
       std::cerr << "the start shares (custom_share, wide_share, ... chess960_mixed_share) must be >= 0 and add up to at most 1\n";
@@ -640,7 +641,9 @@ int main(const int argc, char** argv) {
   if(command == "tune" && argc > 2)
     return run_tune(argv[2], arg(3, 1000), arg(4, 1), argc > 5 ? argv[5] : "texel_weights.txt");
 
-  std::cerr << "usage: " << argv[0] << " gen OUT [games] [depth] [threads] [seed] [custom_share] [network] [win_score] [wide_share] [mixed_share] [wall_share] [any_share] [chess960_share] [classic_share] [classic_mixed_share] [variant_classic_share] [chess960_mixed_share]\n"
+  std::cerr << "usage: " << argv[0]
+            << " gen OUT [games] [depth] [threads] [seed] [custom_share] [network] [win_score] [wide_share] [mixed_share] [wall_share] [any_share] "
+               "[chess960_share] [classic_share] [classic_mixed_share] [variant_classic_share] [chess960_mixed_share]\n"
             << "       " << argv[0] << " tune DATA [epochs] [threads] [out]\n";
   return 2;
 }

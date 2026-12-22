@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <barrier>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -36,21 +37,20 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
+#include <memory>
 #include <numbers>
 #include <numeric>
 #include <random>
 #include <sstream>
 #include <string>
 #include <thread>
-#include <barrier>
-#include <functional>
-#include <memory>
 #include <vector>
 
 #ifndef _WIN32
-#include <fcntl.h>
-#include <unistd.h>
+#  include <fcntl.h>
+#  include <unistd.h>
 #endif
 
 using namespace maharajah;
@@ -77,8 +77,7 @@ constexpr auto other_feature = [] {
 // it is its own inverse, so one table serves white and black to move
 static_assert([] {
   for(std::size_t i{ }; i < other_feature.size(); ++i)
-    if(static_cast<std::size_t>(other_feature[static_cast<std::size_t>(other_feature[i])]) != i ||
-       other_feature[i ^ 7] != (other_feature[i] ^ 7))
+    if(static_cast<std::size_t>(other_feature[static_cast<std::size_t>(other_feature[i])]) != i || other_feature[i ^ 7] != (other_feature[i] ^ 7))
       return false;
   return true;
 }());
@@ -169,7 +168,12 @@ void load(const std::string& paths, const int threads, Dataset& training, Datase
           const float score = std::stof(line.substr(first + 1, last - first - 1));
           const float result = std::stof(line.substr(last + 1));
           const bool held_out = (total + i) % 50 == 0;
-          append(held_out ? valid_parts[static_cast<std::size_t>(t)] : train_parts[static_cast<std::size_t>(t)], board.state, score, result, line.substr(0, first), held_out);
+          append(held_out ? valid_parts[static_cast<std::size_t>(t)] : train_parts[static_cast<std::size_t>(t)],
+                 board.state,
+                 score,
+                 result,
+                 line.substr(0, first),
+                 held_out);
         }
       });
     }
@@ -215,7 +219,11 @@ float target_of(const Dataset& data, const std::uint32_t index, const float lamb
 
 // mirror_epoch >= 0: mirrorable positions are mirrored a<->h (feature ^ 7 flips the file)
 // by a hash of the position and the epoch, so about half of them in each epoch
-Batch make_batch(const Dataset& data, const std::vector<std::uint32_t>& order, const std::size_t begin, const std::size_t end, const float lambda,
+Batch make_batch(const Dataset& data,
+                 const std::vector<std::uint32_t>& order,
+                 const std::size_t begin,
+                 const std::size_t end,
+                 const float lambda,
                  const int mirror_epoch = -1) {
   std::vector<std::int64_t> stm, nstm, offsets;
   std::vector<float> target;
@@ -252,7 +260,8 @@ struct NetworkImpl : torch::nn::Module {
   // network output (eval / scale)
   torch::Tensor forward(const Batch& batch) {
     const auto bag = [&](const torch::Tensor& indices, const torch::Tensor& offsets) {
-      const torch::Tensor accumulator = F::embedding_bag(indices, feature_weights, F::EmbeddingBagFuncOptions().offsets(offsets).mode(torch::kSum)) + feature_bias;
+      const torch::Tensor accumulator =
+          F::embedding_bag(indices, feature_weights, F::EmbeddingBagFuncOptions().offsets(offsets).mode(torch::kSum)) + feature_bias;
       return torch::clamp(accumulator, 0.0, 1.0).square();
     };
     const torch::Tensor activated = torch::cat({ bag(batch.side_to_move, batch.side_to_move_offsets), bag(batch.other, batch.other_offsets) }, 1);
@@ -272,9 +281,11 @@ TORCH_MODULE(Network);
 
 // Runs a task on a fixed set of threads: task(t) for t in [0, size).
 class ThreadPool {
-public:
+  public:
   explicit ThreadPool(const int size)
-      : size_(std::max(size, 1)), start_(size_), finish_(size_) {
+      : size_(std::max(size, 1))
+      , start_(size_)
+      , finish_(size_) {
     for(int t{ 1 }; t < size_; ++t) {
       workers_.emplace_back([this, t] {
         for(;;) {
@@ -305,7 +316,7 @@ public:
     return size_;
   }
 
-private:
+  private:
   int size_;
   const std::function<void(int)>* task_{ };
   std::barrier<> start_, finish_;
@@ -314,9 +325,9 @@ private:
 
 // The inner loops, compiled for AVX2 + FMA as well (the release build targets plain x86-64)
 #if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
-#define TRAIN_KERNEL __attribute__((target_clones("arch=haswell", "default"), noinline))
+#  define TRAIN_KERNEL __attribute__((target_clones("arch=haswell", "default"), noinline))
 #else
-#define TRAIN_KERNEL
+#  define TRAIN_KERNEL
 #endif
 
 TRAIN_KERNEL void add_row(float* __restrict to, const float* __restrict from, const int n) {
@@ -360,19 +371,27 @@ TRAIN_KERNEL void backward_row(float* __restrict acc, const float* __restrict we
 // summed by columns, so no two threads write the same value and the result does not
 // depend on timing.
 class FastStep {
-public:
+  public:
   FastStep(Network& network, const int threads)
-      : network_(network), pool_(threads), hidden_(network->hidden),
-        accumulators_(new float[std::size_t{ 2 } * batch_size * static_cast<std::size_t>(hidden_)]),
-        feature_gradient_(torch::zeros_like(network->feature_weights)), bias_gradient_(torch::zeros_like(network->feature_bias)),
-        output_gradient_(torch::zeros_like(network->output_weights)), output_bias_gradient_(torch::zeros_like(network->output_bias)),
-        parts_(static_cast<std::size_t>(pool_.size())) {
-  }
+      : network_(network)
+      , pool_(threads)
+      , hidden_(network->hidden)
+      , accumulators_(new float[std::size_t{ 2 } * batch_size * static_cast<std::size_t>(hidden_)])
+      , feature_gradient_(torch::zeros_like(network->feature_weights))
+      , bias_gradient_(torch::zeros_like(network->feature_bias))
+      , output_gradient_(torch::zeros_like(network->output_weights))
+      , output_bias_gradient_(torch::zeros_like(network->output_bias))
+      , parts_(static_cast<std::size_t>(pool_.size())) { }
 
   // summed squared error of order[begin, end); with `gradients` also sets the parameters'
   // gradients of the mean
-  double run(const Dataset& data, const std::vector<std::uint32_t>& order, const std::size_t begin, const std::size_t end, const float lambda,
-             const int mirror_epoch, const bool gradients) {
+  double run(const Dataset& data,
+             const std::vector<std::uint32_t>& order,
+             const std::size_t begin,
+             const std::size_t end,
+             const float lambda,
+             const int mirror_epoch,
+             const bool gradients) {
     const std::size_t n = end - begin, hidden = static_cast<std::size_t>(hidden_), threads = static_cast<std::size_t>(pool_.size());
     const float* weights = network_->feature_weights.data_ptr<float>();
     const float* bias = network_->feature_bias.data_ptr<float>();
@@ -458,7 +477,7 @@ public:
     return loss;
   }
 
-private:
+  private:
   struct Part {
     std::vector<float> output_gradient;
     double loss{ }, slope{ };
@@ -525,7 +544,8 @@ int run_check(const std::string& data_paths, const int threads, const int hidden
       torch::NoGradGuard no_grad;
       const auto far_from_one = [&](const torch::Tensor& indices) {
         const torch::Tensor values =
-            F::embedding_bag(indices, exact->feature_weights, F::EmbeddingBagFuncOptions().offsets(batch.side_to_move_offsets).mode(torch::kSum)) + exact->feature_bias;
+            F::embedding_bag(indices, exact->feature_weights, F::EmbeddingBagFuncOptions().offsets(batch.side_to_move_offsets).mode(torch::kSum)) +
+            exact->feature_bias;
         return (values - 1).abs().amin(0) > 1e-6;
       };
       usable = far_from_one(batch.side_to_move).logical_and(far_from_one(batch.other));
@@ -555,8 +575,8 @@ int run_check(const std::string& data_paths, const int threads, const int hidden
     good = good && fast_error[i] < 1e-4;
   }
   std::cerr << "loss error " << worst_loss << " (relative, " << steps << " steps of " << batch_size << "), " << left_out << " of " << steps * hidden
-            << " hidden units left out\nlibtorch " << torch_ms / steps
-            << " ms, direct " << fast_ms / steps << " ms a step\n" << (good ? "ok" : "FAILED") << '\n';
+            << " hidden units left out\nlibtorch " << torch_ms / steps << " ms, direct " << fast_ms / steps << " ms a step\n"
+            << (good ? "ok" : "FAILED") << '\n';
   return good ? 0 : 1;
 }
 
@@ -595,7 +615,8 @@ void write_network(Network& network, const std::string& path, const int bias_shi
   put_i16(out, network->feature_weights, NnueArch::qa);
   put_i16(out, network->feature_bias, NnueArch::qa);
   put_i16(out, network->output_weights, NnueArch::qb);
-  put_u32(out, static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(network->output_bias.item<double>() * NnueArch::qa * NnueArch::qb) + bias_shift)));
+  put_u32(out,
+          static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(network->output_bias.item<double>() * NnueArch::qa * NnueArch::qb) + bias_shift)));
 }
 
 struct QuantizationError {
@@ -666,8 +687,8 @@ void correct_quantization_shift(Network& network, const Dataset& validation, con
 // squares, to the float network on `positions` training positions, with the feature layer
 // quantized as write_network writes it: coordinate descent from plain rounding, each step
 // the best whole change of one weight. The error is reported on the held-out validation.
-int run_requantize(const std::string& data_paths, const std::string& weights, const std::string& out_path, const int threads, const int hidden,
-                   const std::size_t positions) {
+int run_requantize(
+    const std::string& data_paths, const std::string& weights, const std::string& out_path, const int threads, const int hidden, const std::size_t positions) {
   torch::set_num_threads(threads);
   Dataset training, validation;
   load(data_paths, threads, training, validation);
@@ -712,7 +733,8 @@ int run_requantize(const std::string& data_paths, const std::string& weights, co
       const torch::Tensor accumulator = F::embedding_bag(indices, q_weights, F::EmbeddingBagFuncOptions().offsets(offsets).mode(torch::kSum)) + q_bias;
       return torch::clamp(accumulator, 0.0, NnueArch::qa).square();
     };
-    activated.narrow(1, begin, end - begin).copy_(torch::cat({ bag(batch.side_to_move, batch.side_to_move_offsets), bag(batch.other, batch.other_offsets) }, 1).t());
+    activated.narrow(1, begin, end - begin)
+        .copy_(torch::cat({ bag(batch.side_to_move, batch.side_to_move_offsets), bag(batch.other, batch.other_offsets) }, 1).t());
     const torch::Tensor expected = (network->forward(batch).squeeze(1) * eval_scale).to(torch::kFloat64).contiguous();
     std::copy_n(expected.data_ptr<double>(), end - begin, residual.begin() + begin);
   }
@@ -743,7 +765,8 @@ int run_requantize(const std::string& data_paths, const std::string& weights, co
       abs_sum += std::abs(r);
       square_sum += r * r;
     }
-    std::fprintf(stderr, "%s: mean |diff| %.3f cp, rms %.3f cp on %lld sample positions\n", label, abs_sum / n, std::sqrt(square_sum / n), static_cast<long long>(n));
+    std::fprintf(
+        stderr, "%s: mean |diff| %.3f cp, rms %.3f cp on %lld sample positions\n", label, abs_sum / n, std::sqrt(square_sum / n), static_cast<long long>(n));
   };
   report("plain rounding, sample");
   const std::vector<int> start = w;
@@ -829,8 +852,7 @@ int load_checkpoint(Network& network, torch::optim::AdamW& optimizer, const Sett
   archive.load_from(path);
   torch::Tensor saved_settings, epoch;
   archive.read("settings", saved_settings);
-  if(saved_settings.numel() != static_cast<std::int64_t>(settings.size()) ||
-     !torch::equal(saved_settings, torch::tensor(settings, torch::kFloat64)))
+  if(saved_settings.numel() != static_cast<std::int64_t>(settings.size()) || !torch::equal(saved_settings, torch::tensor(settings, torch::kFloat64)))
     return -1;
   archive.read("network", network_archive);
   archive.read("optimizer", optimizer_archive);
@@ -840,8 +862,17 @@ int load_checkpoint(Network& network, torch::optim::AdamW& optimizer, const Sett
   return static_cast<int>(epoch.item<std::int64_t>());
 }
 
-int run(const std::string& data_paths, const std::string& out_path, const int epochs, const int threads, const float lambda, const unsigned seed, const int hidden,
-        const double decay, const bool mirror, const std::string& init, const double start_rate) {
+int run(const std::string& data_paths,
+        const std::string& out_path,
+        const int epochs,
+        const int threads,
+        const float lambda,
+        const unsigned seed,
+        const int hidden,
+        const double decay,
+        const bool mirror,
+        const std::string& init,
+        const double start_rate) {
   torch::set_num_threads(threads);
   torch::manual_seed(seed);
 
@@ -875,8 +906,14 @@ int run(const std::string& data_paths, const std::string& out_path, const int ep
   std::iota(order.begin(), order.end(), 0u);
 
   const std::string checkpoint = out_path + ".ckpt";
-  Settings settings{ static_cast<double>(epochs), lambda, static_cast<double>(seed), static_cast<double>(hidden), decay,
-                           mirror ? 1.0 : 0.0, static_cast<double>(training.size()), static_cast<double>(validation.size()) };
+  Settings settings{ static_cast<double>(epochs),
+                     lambda,
+                     static_cast<double>(seed),
+                     static_cast<double>(hidden),
+                     decay,
+                     mirror ? 1.0 : 0.0,
+                     static_cast<double>(training.size()),
+                     static_cast<double>(validation.size()) };
   // only when used, so that checkpoints of plain runs stay valid
   if(!init.empty() || start_rate != default_rate) {
     settings.push_back(init.empty() ? 0.0 : static_cast<double>(std::filesystem::file_size(init)));
@@ -914,8 +951,13 @@ int run(const std::string& data_paths, const std::string& out_path, const int ep
       network->clip();
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    std::fprintf(stderr, "epoch %d  rate %.2e  train %.6f  validation %.6f  (%.0f s)\n", epoch, rate,
-                 sum / static_cast<double>(training.size() / batch_size * batch_size), validation_loss(fast, validation, lambda), seconds);
+    std::fprintf(stderr,
+                 "epoch %d  rate %.2e  train %.6f  validation %.6f  (%.0f s)\n",
+                 epoch,
+                 rate,
+                 sum / static_cast<double>(training.size() / batch_size * batch_size),
+                 validation_loss(fast, validation, lambda),
+                 seconds);
     write_network(network, out_path);
     save_checkpoint(network, optimizer, epoch, settings, checkpoint);
   }
@@ -933,8 +975,8 @@ int main(const int argc, char** argv) {
   if(argc >= 3 && std::string(argv[1]) == "check")
     return run_check(argv[2], argc > 3 ? std::stoi(argv[3]) : 8, argc > 4 ? std::stoi(argv[4]) : 768, argc > 5 ? argv[5] : "");
   if(argc >= 5 && std::string(argv[1]) == "requantize")
-    return run_requantize(argv[2], argv[3], argv[4], argc > 5 ? std::stoi(argv[5]) : 2, argc > 6 ? std::stoi(argv[6]) : 768,
-                          argc > 7 ? std::stoul(argv[7]) : 400000);
+    return run_requantize(
+        argv[2], argv[3], argv[4], argc > 5 ? std::stoi(argv[5]) : 2, argc > 6 ? std::stoi(argv[6]) : 768, argc > 7 ? std::stoul(argv[7]) : 400000);
   if(argc < 3) {
     std::cerr << "usage: " << argv[0] << " DATA[,DATA...] OUT.nnue [epochs] [threads] [lambda] [seed] [hidden] [decay] [mirror] [init] [rate]\n"
               << "       " << argv[0] << " check DATA[,DATA...] [threads] [hidden] [WEIGHTS.pt]\n"

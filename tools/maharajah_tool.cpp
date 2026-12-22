@@ -260,11 +260,11 @@ struct BenchPosition {
 
 int run_bench_command() {
   static constexpr std::array<BenchPosition, 5> positions{ {
-    { "startpos", Fen::start_position, 3 },
-    { "archbishop_capture", "k7/5q2/8/4A3/8/8/8/K7 w - - 0 1", 2 },
-    { "chancellor_capture", "7k/8/8/3C4/8/8/3q4/K7 w - - 0 1", 2 },
-    { "amazon_capture", "k7/8/8/3M4/8/8/8/K6q w - - 0 1", 2 },
-    { "defensive_escape", "6k1/8/8/8/3M4/8/6q1/6RK w - - 0 1", 2 },
+      { "startpos", Fen::start_position, 3 },
+      { "archbishop_capture", "k7/5q2/8/4A3/8/8/8/K7 w - - 0 1", 2 },
+      { "chancellor_capture", "7k/8/8/3C4/8/8/3q4/K7 w - - 0 1", 2 },
+      { "amazon_capture", "k7/8/8/3M4/8/8/8/K6q w - - 0 1", 2 },
+      { "defensive_escape", "6k1/8/8/8/3M4/8/6q1/6RK w - - 0 1", 2 },
   } };
 
   unsigned long long total_nodes{ };
@@ -459,15 +459,15 @@ void UciSession::go(const std::string_view command) {
 
 void UciSession::status() {
   switch(mah_game_status()) {
-    case mah_status_checkmate:
-      std::printf("status checkmate\n");
-      break;
-    case mah_status_stalemate:
-      std::printf("status stalemate\n");
-      break;
-    default:
-      std::printf("status ongoing\n");
-      break;
+  case mah_status_checkmate:
+    std::printf("status checkmate\n");
+    break;
+  case mah_status_stalemate:
+    std::printf("status stalemate\n");
+    break;
+  default:
+    std::printf("status ongoing\n");
+    break;
   }
 }
 

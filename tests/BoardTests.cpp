@@ -800,8 +800,11 @@ TEST_F(board_test_fixture, generate_captures_only_matches_the_captures_of_all_mo
 
 TEST_F(board_test_fixture, parse_fen_drops_an_impossible_en_passant_square) {
   // own knight on the square, no pawn behind it, the start square not empty, the edge
-  for(const char* fen : { "4k3/8/8/8/4N3/3P4/8/4K3 w - e4 0 1", "4k3/8/8/3P4/8/8/8/4K3 w - e6 0 1", "4k3/4p3/8/3Pp3/8/8/8/4K3 w - e6 0 1",
-                          "4k3/8/8/8/8/8/8/4K3 w - e8 0 1", "4k3/8/8/8/8/8/8/4K3 w - e1 0 1" }) {
+  for(const char* fen : { "4k3/8/8/8/4N3/3P4/8/4K3 w - e4 0 1",
+                          "4k3/8/8/3P4/8/8/8/4K3 w - e6 0 1",
+                          "4k3/4p3/8/3Pp3/8/8/8/4K3 w - e6 0 1",
+                          "4k3/8/8/8/8/8/8/4K3 w - e8 0 1",
+                          "4k3/8/8/8/8/8/8/4K3 w - e1 0 1" }) {
     ASSERT_TRUE(board.parse_fen(fen)) << fen;
     EXPECT_EQ(board.state.en_passant, no_square) << fen;
   }

@@ -196,8 +196,8 @@ namespace {
 // Stores the attacks from `square` for every blocker subset of its mask, at the
 // subset's magic index.
 template <typename Row>
-void fill_slider_row(Row& row, const Squares square, const u64 attack_mask, const u64 magic_number, const int relevant_bits,
-                     u64 (*attacks_on_the_fly)(Squares, u64)) {
+void fill_slider_row(
+    Row& row, const Squares square, const u64 attack_mask, const u64 magic_number, const int relevant_bits, u64 (*attacks_on_the_fly)(Squares, u64)) {
   const int relevant_bits_count = count_bits(attack_mask);
   const int occupancy_indices = (1 << relevant_bits_count);
 
@@ -218,12 +218,16 @@ AttackTables::AttackTables() {
     king[square] = mask_king_attacks(square);
 
     bishop_masks[square] = mask_bishop_attacks(square);
-    fill_slider_row(bishop[square], square, bishop_masks[square], MagicTables::bishop_numbers[square],
-                    MagicTables::bishop_relevant_bits[square], bishop_attacks_on_the_fly);
+    fill_slider_row(bishop[square],
+                    square,
+                    bishop_masks[square],
+                    MagicTables::bishop_numbers[square],
+                    MagicTables::bishop_relevant_bits[square],
+                    bishop_attacks_on_the_fly);
 
     rook_masks[square] = mask_rook_attacks(square);
-    fill_slider_row(rook[square], square, rook_masks[square], MagicTables::rook_numbers[square],
-                    MagicTables::rook_relevant_bits[square], rook_attacks_on_the_fly);
+    fill_slider_row(
+        rook[square], square, rook_masks[square], MagicTables::rook_numbers[square], MagicTables::rook_relevant_bits[square], rook_attacks_on_the_fly);
   }
 }
 

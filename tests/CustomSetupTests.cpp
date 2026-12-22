@@ -22,7 +22,14 @@ namespace {
 // generator's table fails this test.
 constexpr int army_budget{ 39 };
 constexpr array<pair<Pieces, int>, 8> white_piece_costs{ {
-  { P, 1 }, { N, 3 }, { B, 3 }, { R, 5 }, { Q, 9 }, { A, 6 }, { C, 8 }, { M, 13 },
+    { P, 1 },
+    { N, 3 },
+    { B, 3 },
+    { R, 5 },
+    { Q, 9 },
+    { A, 6 },
+    { C, 8 },
+    { M, 13 },
 } };
 constexpr int minimum_pawns{ 4 };
 

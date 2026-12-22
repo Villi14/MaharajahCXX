@@ -5,8 +5,8 @@
 #include "../headers/EngineConfig.h"
 #include "../headers/Move.h"
 #include "../headers/Nnue.h"
-#include "TestNetwork.h"
 #include "../headers/Transposition.h"
+#include "TestNetwork.h"
 #include "gtest/gtest.h"
 
 #include <array>

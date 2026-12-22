@@ -14,10 +14,16 @@ constexpr u64 light_squares{ 0xAA55AA55AA55AA55ULL };
 constexpr u64 file_a{ 0x0101010101010101ULL };
 constexpr u64 file_h{ file_a << 7 };
 
-int file_of(const int square) { return square & 7; }
+int file_of(const int square) {
+  return square & 7;
+}
 // 0 = rank 1 .. 7 = rank 8 (a8 is square 0)
-int rank_of(const int square) { return 7 - (square >> 3); }
-bool is_light(const int square) { return (light_squares >> square) & 1; }
+int rank_of(const int square) {
+  return 7 - (square >> 3);
+}
+bool is_light(const int square) {
+  return (light_squares >> square) & 1;
+}
 
 int chebyshev(const int a, const int b) {
   return std::max(std::abs(file_of(a) - file_of(b)), std::abs(rank_of(a) - rank_of(b)));

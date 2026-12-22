@@ -41,8 +41,8 @@ int TranspositionTable::hashfull() const {
 
 u64 TranspositionTable::pack(const int score, const int depth, const HashFlag flag, const int move) {
   return (u64{ static_cast<std::uint32_t>(score) } & ((u64{ 1 } << score_bits) - 1)) |
-         (u64{ static_cast<std::uint8_t>(std::clamp(depth, 0, 0xFF)) } << depth_shift) |
-         (u64{ static_cast<std::uint8_t>(flag) } << flag_shift) | ((u64{ static_cast<std::uint32_t>(move) } & move_mask) << move_shift);
+         (u64{ static_cast<std::uint8_t>(std::clamp(depth, 0, 0xFF)) } << depth_shift) | (u64{ static_cast<std::uint8_t>(flag) } << flag_shift) |
+         ((u64{ static_cast<std::uint32_t>(move) } & move_mask) << move_shift);
 }
 
 int TranspositionTable::unpacked_score(const u64 data) {

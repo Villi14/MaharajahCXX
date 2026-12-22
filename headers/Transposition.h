@@ -13,7 +13,6 @@ enum class HashFlag : int { exact, alpha, beta };
 // An entry is 16 bytes: 65536 entries per MB.
 class TranspositionTable {
   public:
-
   static constexpr int no_entry{ 100000 };
   static constexpr int default_mb{ 64 };
   static constexpr int min_mb{ 1 };

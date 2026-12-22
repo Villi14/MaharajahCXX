@@ -77,7 +77,8 @@ TEST(nnue_test, mirrored_position_evaluates_the_same_for_the_side_to_move) {
   Nnue nnue;
   ASSERT_TRUE(nnue.load_weights_from_bytes(network().data(), network().size(), "random-1"));
 
-  for(const string_view fen : { TestFen::tricky_position, TestFen::cmk_position, string_view{ "r1a1k1cr/pppp1ppp/8/4m3/4M3/8/PPPP1PPP/R1A1K1CR w - - 0 1 Vv" } }) {
+  for(const string_view fen :
+      { TestFen::tricky_position, TestFen::cmk_position, string_view{ "r1a1k1cr/pppp1ppp/8/4m3/4M3/8/PPPP1PPP/R1A1K1CR w - - 0 1 Vv" } }) {
     Board board;
     ASSERT_TRUE(board.parse_fen(fen));
     EXPECT_EQ(nnue.evaluate(board.state), nnue.evaluate(mirrored(board.state))) << fen;

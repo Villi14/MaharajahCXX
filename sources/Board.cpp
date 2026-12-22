@@ -671,8 +671,8 @@ string Board::to_fen(int fullmove_number) const {
   // Ordinary chess in six fields: no compound piece or promotion, and exactly the pawns
   // on the home ranks unmoved. Anything else in H. G. Muller's form: D / d for every pawn
   // that may still double-step and the promotion list of both sides in field 7.
-  const bool muller_form = state.compound_promotion[white] || state.compound_promotion[black] || state.has_compound_pieces() ||
-                           state.pawn_unmoved != state.home_rank_pawns();
+  const bool muller_form =
+      state.compound_promotion[white] || state.compound_promotion[black] || state.has_compound_pieces() || state.pawn_unmoved != state.home_rank_pawns();
   string fen;
 
   for(int rank{ }; rank < BoardGeometry::ranks; ++rank) {
@@ -780,8 +780,7 @@ string Board::move_to_string(const int move) {
   const Squares source = Move::get_move_source(move);
   Squares target = Move::get_move_target(move);
   // orthodox castling (king e1 / e8, rook in the corner) as the king's two-square move
-  if(Move::get_move_castling(move) && !chess960_notation && (source == e1 || source == e8) &&
-     (file_of(target) == 0 || file_of(target) == 7))
+  if(Move::get_move_castling(move) && !chess960_notation && (source == e1 || source == e8) && (file_of(target) == 0 || file_of(target) == 7))
     target = to_square(target + (file_of(target) == 0 ? 2 : -1));
   string text = string(Notation::square_to_coordinates[source]) + Notation::square_to_coordinates[target];
   if(Move::is_promotion(move))
