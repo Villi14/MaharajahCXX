@@ -6,7 +6,7 @@
 // "variant fischerandom" is Chess960: setboard brings the start (X-FEN or Shredder-FEN
 // castling), and castling is written as the king onto its own rook ("e1h1", "c1g1"). Every
 // variant reads that form, the orthodox king's two-square move ("e1g1") and O-O / O-O-O.
-// The UCI side is in Game.cpp.
+// The UCI side is in Uci.cpp.
 
 #include "../headers/Game.h"
 #include "../headers/Move.h"
@@ -190,25 +190,21 @@ void Game::xboard_analyze() {
 }
 
 void Game::read_xboard_search_input(string&& line) {
-  TimeControl& time = engine_.time_control;
   const auto [command, rest] = split_command(line);
 
   if(command.empty() || command == "." || command == "draw")
     return;
 
   if(command == "quit") {
-    stop_requested_ = true;
-    time.stopped = true;
-    time.quit = true;
+    stop_search();
+    engine_.time_control.quit = true;
     return;
   }
 
   // move now: the search plays the best move it has
   if(command == "?") {
-    if(!xboard_.analyzing) {
-      stop_requested_ = true;
-      time.stopped = true;
-    }
+    if(!xboard_.analyzing)
+      stop_search();
     return;
   }
 
@@ -222,8 +218,7 @@ void Game::read_xboard_search_input(string&& line) {
   // Anything else changes the game ("force", "new", "usermove", "undo", "setboard",
   // "result", "exit", ...): the search stops, and a move it was thinking on is void.
   if(!keeps_search(command)) {
-    stop_requested_ = true;
-    time.stopped = true;
+    stop_search();
     discard_move_ = !xboard_.analyzing;
   }
   pending_.push_back(std::move(line));

@@ -82,6 +82,17 @@ struct Game {
   // move (-1 = none).
   void set_time_limits(int clock_time, int increment, int moves_to_go, int movetime);
 
+  // the "EvalFile" option: a network file replaces the built-in network, "" or "<empty>"
+  // restores it; a file that cannot be loaded leaves the classic evaluation
+  void load_network(const std::string& path);
+
+  // one UCI command; false when the session is over ("quit", or "xboard" and its loop)
+  bool uci_command(std::string_view input);
+  // the moves after "position ... moves", up to the first illegal one
+  void play_moves(std::string_view move_list);
+  // a line that arrived during a UCI search (see read_search_input)
+  void read_uci_search_input(std::string&& line);
+
   // one xboard command; false on "quit"
   bool xboard_command(std::string_view command);
   void print_xboard_features() const;
@@ -109,6 +120,8 @@ struct Game {
   // a line that arrived during an xboard search (see read_search_input)
   void read_xboard_search_input(std::string&& line);
 
+  // ends the running search, which then sends its move
+  void stop_search();
   // Reads one line that arrived during a search: "stop" and "quit" (or the end of the
   // input) end the search, "isready" is answered at once, anything else waits in
   // pending_ until the search is over.

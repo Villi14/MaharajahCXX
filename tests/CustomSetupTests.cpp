@@ -4,6 +4,7 @@
 #include "../headers/CustomSetup.h"
 #include "../headers/Engine.h"
 #include "../headers/Move.h"
+#include "../headers/TrainingSetup.h"
 #include "gtest/gtest.h"
 
 #include <algorithm>

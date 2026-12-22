@@ -37,6 +37,7 @@
 #include "../headers/Evaluator.h"
 #include "../headers/Move.h"
 #include "../headers/Search.h"
+#include "../headers/TrainingSetup.h"
 
 #include <algorithm>
 #include <atomic>
