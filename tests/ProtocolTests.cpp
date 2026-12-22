@@ -231,7 +231,7 @@ TEST_F(protocol_test, uci_end_of_input_ends_the_loop) {
 
 TEST_F(protocol_test, uci_setoption_hash) {
   (void)run(game, "setoption name Hash value 16\nquit\n");
-  EXPECT_EQ(engine().transposition_table.entries(), 16u * 0x100000 / 16);
+  EXPECT_EQ(engine().transposition_table.entries(), 16u * TranspositionTable::bytes_per_mb / 16);
   const size_t sixteen = engine().transposition_table.entries();
   (void)run(game, "setoption name Hash value 8\nquit\n");
   EXPECT_EQ(engine().transposition_table.entries() * 2, sixteen);

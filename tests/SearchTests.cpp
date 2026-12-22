@@ -306,7 +306,7 @@ TEST_F(search_test_fixture, see_values_exchanges) {
 TEST_F(search_test_fixture, uci_setoption_changes_skill_and_hash) {
   (void)run_uci(game, "setoption name Skill Level value 3\nsetoption name Hash value 16\nquit\n");
   EXPECT_EQ(engine().search_config.skill_level, 3);
-  EXPECT_EQ(engine().transposition_table.entries(), 16u * 0x100000 / 16);
+  EXPECT_EQ(engine().transposition_table.entries(), 16u * TranspositionTable::bytes_per_mb / 16);
 }
 
 TEST_F(search_test_fixture, uci_reports_none_without_legal_moves) {

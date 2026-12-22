@@ -3,11 +3,12 @@
 #include "../headers/Clock.h"
 #include "../headers/Move.h"
 #include "../headers/Notation.h"
+#include "../headers/ParseNumber.h"
 #include "../headers/Perft.h"
 #include "../headers/Search.h"
+#include "../headers/Version.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <iomanip>
@@ -22,16 +23,6 @@
 #else
 #  include <sys/select.h>
 #  include <unistd.h>
-#endif
-
-// CMake defines MAHARAJAH_VERSION as a string literal. The Flutter build hook
-// can't: on Windows it runs cl.exe through cmd.exe, which mangles the command
-// line when an argument carries quotes. It passes the bare MAHARAJAH_VERSION_NUMBER
-// instead, and the string is made here.
-#if !defined(MAHARAJAH_VERSION) && defined(MAHARAJAH_VERSION_NUMBER)
-#  define MAHARAJAH_STRINGIFY_(x) #x
-#  define MAHARAJAH_STRINGIFY(x) MAHARAJAH_STRINGIFY_(x)
-#  define MAHARAJAH_VERSION MAHARAJAH_STRINGIFY(MAHARAJAH_VERSION_NUMBER)
 #endif
 
 using namespace std;
@@ -70,20 +61,12 @@ bool input_waiting() {
 #endif
 }
 
-// integer at the start of `text` after any spaces; 0 when there is none, as atoi
-int to_int(string_view text) {
-  text.remove_prefix(min(text.find_first_not_of(' '), text.size()));
-  int value{ };
-  from_chars(text.data(), text.data() + text.size(), value);
-  return value;
-}
-
 // integer following `name` in a "go" command, or `fallback` when absent
 int go_argument(const string_view command, const string_view name, const int fallback) {
   const auto position = command.find(name);
   if(position == string_view::npos)
     return fallback;
-  return to_int(command.substr(position + name.size()));
+  return parse_number(command.substr(position + name.size()));
 }
 
 // N of "go nodes N", at least 1; 0 when absent
@@ -92,11 +75,7 @@ u64 go_nodes(const string_view command) {
   const auto position = command.find(name);
   if(position == string_view::npos)
     return 0;
-  string_view text = command.substr(position + name.size());
-  text.remove_prefix(min(text.find_first_not_of(' '), text.size()));
-  u64 value{ };
-  from_chars(text.data(), text.data() + text.size(), value);
-  return max<u64>(value, 1);
+  return max<u64>(parse_number<u64>(command.substr(position + name.size())), 1);
 }
 
 // option names are compared without regard to case, as UCI asks
@@ -519,11 +498,11 @@ void Game::uci_loop() {
 
 bool Game::set_option(const string_view name, const string_view value) {
   if(same_name(name, "Hash")) {
-    engine_.transposition_table.resize(clamp(to_int(value), min_hash_mb, max_hash_mb));
+    engine_.transposition_table.resize(clamp(parse_number(value), min_hash_mb, max_hash_mb));
   } else if(same_name(name, "Skill Level")) {
-    engine_.search_config = SearchConfig::for_skill(to_int(value));
+    engine_.search_config = SearchConfig::for_skill(parse_number(value));
   } else if(same_name(name, "Threads")) {
-    engine_.threads = clamp(to_int(value), Engine::min_threads, Engine::max_threads);
+    engine_.threads = clamp(parse_number(value), Engine::min_threads, Engine::max_threads);
   } else if(same_name(name, "EvalFile")) {
     // a network file replaces the built-in network, "<empty>" restores it; a file that
     // cannot be loaded leaves the classic evaluation

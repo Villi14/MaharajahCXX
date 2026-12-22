@@ -6,8 +6,8 @@ namespace maharajah {
 
 using u64 = uint64_t;
 
-constexpr u64 zero{ 0x0 };
-constexpr u64 one{ 0x1 };
+constexpr u64 zero{ 0 };
+constexpr u64 one{ 1 };
 
 enum Colors : int { white, black, both };
 // Compound (fairy) pieces sit between the queen and the king of each colour:

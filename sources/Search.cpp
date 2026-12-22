@@ -32,10 +32,10 @@ constexpr auto mvv_lva = [] {
 }();
 
 // a move searched later than this is reduced like this one
-constexpr int max_reduction_moves{ 0x100 };
+constexpr int max_reduction_moves{ 256 };
 
 // quiet moves remembered per node for the history malus; the ones after them go without
-constexpr int max_failed_quiets{ 0x100 };
+constexpr int max_failed_quiets{ 256 };
 
 // late-move reductions in plies, indexed [depth][moves searched]
 const auto late_move_reductions = [] {

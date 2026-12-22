@@ -10,22 +10,16 @@
 
 #include "../headers/Game.h"
 #include "../headers/Move.h"
+#include "../headers/ParseNumber.h"
 #include "../headers/Search.h"
+#include "../headers/Version.h"
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 #include <string_view>
-
-// as in Game.cpp: the Flutter build hook passes the bare MAHARAJAH_VERSION_NUMBER
-#if !defined(MAHARAJAH_VERSION) && defined(MAHARAJAH_VERSION_NUMBER)
-#  define MAHARAJAH_STRINGIFY_(x) #x
-#  define MAHARAJAH_STRINGIFY(x) MAHARAJAH_STRINGIFY_(x)
-#  define MAHARAJAH_VERSION MAHARAJAH_STRINGIFY(MAHARAJAH_VERSION_NUMBER)
-#endif
 
 using namespace std;
 
@@ -44,12 +38,6 @@ pair<string_view, string_view> split_command(string_view line) {
   return { line.substr(0, end), rest };
 }
 
-int to_int(const string_view text) {
-  int value{ };
-  from_chars(text.data(), text.data() + text.size(), value);
-  return value;
-}
-
 // "40", "0.5": seconds, possibly with a fraction, in milliseconds
 int seconds_to_ms(const string_view text) {
   return static_cast<int>(strtod(string{ text }.c_str(), nullptr) * 1000.0 + 0.5);
@@ -60,7 +48,7 @@ int base_to_ms(const string_view text) {
   const auto colon = text.find(':');
   if(colon == string_view::npos)
     return seconds_to_ms(text) * 60;
-  return to_int(text.substr(0, colon)) * 60'000 + seconds_to_ms(text.substr(colon + 1));
+  return parse_number(text.substr(0, colon)) * 60'000 + seconds_to_ms(text.substr(colon + 1));
 }
 
 // O-O / O-O-O (or with zeros), as some GUIs send castling, as the engine's own move
@@ -280,17 +268,17 @@ bool Game::xboard_command(const string_view line) {
   } else if(command == "level") {
     const auto [mps, after_mps] = split_command(rest);
     const auto [base, increment] = split_command(after_mps);
-    xboard_.moves_per_session = max(to_int(mps), 0);
+    xboard_.moves_per_session = max(parse_number(mps), 0);
     xboard_.base_ms = base_to_ms(base);
     xboard_.increment_ms = seconds_to_ms(increment);
     xboard_.movetime_ms = 0;
   } else if(command == "st") {
     xboard_.movetime_ms = seconds_to_ms(rest);
   } else if(command == "sd") {
-    xboard_.depth = to_int(rest);
+    xboard_.depth = parse_number(rest);
   } else if(command == "time") {
     // centiseconds
-    xboard_.clock_ms = max(to_int(rest), 0) * 10;
+    xboard_.clock_ms = max(parse_number(rest), 0) * 10;
   } else if(command == "usermove") {
     xboard_user_move(rest);
   } else if(command == "setboard") {

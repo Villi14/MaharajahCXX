@@ -18,9 +18,9 @@ struct Random {
 
   unsigned int next_u32() {
     unsigned int number = state;
-    number ^= number << 0xD;
-    number ^= number >> 0x11;
-    number ^= number << 0x5;
+    number ^= number << 13;
+    number ^= number >> 17;
+    number ^= number << 5;
     state = number;
     return number;
   }
@@ -30,7 +30,7 @@ struct Random {
     const u64 n2 = static_cast<u64>(next_u32()) & 0xFFFF;
     const u64 n3 = static_cast<u64>(next_u32()) & 0xFFFF;
     const u64 n4 = static_cast<u64>(next_u32()) & 0xFFFF;
-    return n1 | (n2 << 0x10) | (n3 << 0x20) | (n4 << 0x30);
+    return n1 | (n2 << 16) | (n3 << 32) | (n4 << 48);
   }
 };
 

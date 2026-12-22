@@ -17,7 +17,7 @@ constexpr u64 move_mask{ 0x3FFFFFF };
 } // namespace
 
 void TranspositionTable::resize(const int mb) {
-  const std::size_t bytes = std::size_t{ 0x100000 } * static_cast<std::size_t>(std::clamp(mb, min_mb, max_mb));
+  const std::size_t bytes = bytes_per_mb * static_cast<std::size_t>(std::clamp(mb, min_mb, max_mb));
   table_ = std::vector<Entry>(bytes / sizeof(Entry));
 }
 

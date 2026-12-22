@@ -3,6 +3,7 @@
 #include "Types.h"
 
 #include <atomic>
+#include <cstddef>
 #include <vector>
 
 namespace maharajah {
@@ -17,6 +18,7 @@ class TranspositionTable {
   static constexpr int default_mb{ 64 };
   static constexpr int min_mb{ 1 };
   static constexpr int max_mb{ 1024 };
+  static constexpr std::size_t bytes_per_mb{ 1024 * 1024 };
 
   struct Probe {
     // usable score, or no_entry
