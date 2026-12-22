@@ -759,7 +759,8 @@ bool Search::root_move_repeats_position(const int move) {
   return repeats;
 }
 
-// Avoids steering into a repetition when a non-repeating move is nearly as good.
+// Weaker skill levels: avoids steering into a repetition when a non-repeating move is
+// nearly as good.
 int Search::select_non_repeating_root_move(const int best_move) {
   if(!root_move_repeats_position(best_move))
     return best_move;
@@ -786,8 +787,6 @@ int Search::select_non_repeating_root_move(const int best_move) {
   return best_move;
 }
 
-// Picks the root move to play: the best one, or for weaker skill levels early in the
-// game, a random near-best move that survives a tactical check.
 int Search::first_legal_move() {
   MoveList moves_list;
   board_.generate_moves(moves_list);
@@ -801,17 +800,23 @@ int Search::first_legal_move() {
   return 0;
 }
 
+// Picks the root move to play: the best one at full strength. Weaker skill levels avoid
+// repeating a position and, early in the game, may play a random near-best move that
+// survives a tactical check.
 int Search::select_skill_move() {
   if(root_moves_.count == 0)
     return 0;
 
   root_moves_.sort();
 
-  const int best_move = select_non_repeating_root_move(root_moves_.moves[0]);
   const SearchConfig& config = engine_.search_config;
 
+  // Full strength plays what the search found: it scores repetitions as draws itself, and
+  // a replacement chosen by a one-ply search gave up draws and dropped pieces.
   if(config.skill_level >= SearchConfig::max_skill)
-    return best_move;
+    return root_moves_.moves[0];
+
+  const int best_move = select_non_repeating_root_move(root_moves_.moves[0]);
 
   if(board_.repetition_index >= config.opening_variety_plies)
     return best_move;

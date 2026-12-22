@@ -24,7 +24,8 @@ struct SearchConfig {
   int history_bonus_scale{ };
   // quiescence skips a capture when see < -margin and stand_pat + see < alpha
   int quiescence_see_prune_margin{ };
-  // a repeating best move gives way to a non-repeating one scoring within this margin
+  // below full strength, a repeating best move gives way to a non-repeating one scoring
+  // within this margin
   int anti_repeat_margin{ 150 };
   // a weak-skill candidate must verify within this margin of the best move
   int tactical_margin{ 120 };

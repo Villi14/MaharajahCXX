@@ -222,7 +222,8 @@ TEST_F(ffi_api_test_fixture, timed_search_returns_a_move) {
   EXPECT_NE(timed_best_move(10), "");
 }
 
-TEST_F(ffi_api_test_fixture, search_avoids_a_repeating_move) {
+TEST_F(ffi_api_test_fixture, weaker_level_avoids_a_repeating_move) {
+  ASSERT_TRUE(mah_set_difficulty_level(4));
   ASSERT_TRUE(mah_set_position_fen("7k/8/8/8/8/8/6N1/7K w - - 0 1 "));
   for(const char* move : { "g2f4", "h8g8", "f4g2", "g8h8", "g2f4", "h8g8" })
     ASSERT_TRUE(mah_apply_move(move)) << move;

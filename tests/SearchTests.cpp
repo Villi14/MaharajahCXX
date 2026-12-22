@@ -629,3 +629,15 @@ TEST_F(search_test_fixture, position_with_more_than_256_moves_is_listed_and_sear
   const SearchResult result = run_search(engine(), 2);
   EXPECT_NE(std::find(list->begin(), list->end(), result.best_move), list->end());
 }
+
+// The best move brings back an earlier position. Up to 1.8.0 full strength replaced such a
+// move with one a single-ply search picked (here h5d5), whatever the main search had found.
+TEST_F(search_test_fixture, full_strength_plays_the_move_it_found_even_if_it_repeats) {
+  Game game;
+  const string out = run_uci(game, "position fen 6k1/6p1/8/7Q/8/8/1q6/5PK1 w - - 0 1 moves h5e8 g8h7 e8h5 h7g8\ngo depth 8\nquit\n");
+  const auto pv = out.rfind(" pv ");
+  const auto best = out.find("bestmove ");
+  ASSERT_NE(pv, string::npos);
+  ASSERT_NE(best, string::npos);
+  EXPECT_EQ(out.substr(best + 9, 4), out.substr(pv + 4, 4));
+}
